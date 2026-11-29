@@ -35,7 +35,7 @@ export class AudioSystem {
   constructor(ctx) {
     this.ctx = ctx; this.settings = ctx.settings; this.ac = null; this.mix = null; this.buffers = new Map(); this.voices = []; this.counter = 0;
     this.intensityTarget = 0; this.intensity = 0; this.lastCombat = -1e9; this.override = null; this.boss = false; this.theme = 'ember';
-    this.hums = new Map(); this.heartNext = 0; this.queue = []; this._timer = null; this._unsub = []; this.enabled = true; this.muted = false;
+    this.hums = new Map(); this.beams = new Map(); this.heartNext = 0; this.queue = []; this._timer = null; this._unsub = []; this.enabled = true; this.muted = false;
     this._gesture = () => this.unlock();
     if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'keydown', 'touchstart', 'mousedown']) window.addEventListener(ev, this._gesture, { capture: true, passive: true });
     this.settings?.onChange?.((k) => { if (k in INV_KEYS || k === 'masterVolume') this._applyVolumes(); });
@@ -90,6 +90,7 @@ export class AudioSystem {
       if (proj.alive === false || proj.dead || !v.alive) { this._stopVoice(v, 0.08); this.hums.delete(proj); continue; }
       const sp = this._spatial(proj.pos); v.gain.gain.setTargetAtTime(sp.gain * v.base, now, 0.05); v.pan.pan.setTargetAtTime(sp.pan, now, 0.05);
     }
+    for (const [ent, b] of this.beams) if (!b.voice.alive || tSec - b.last > 0.15 || ent?.alive === false) this._endBeam(ent);
     // low-health heartbeat
     const p = w?.player; if (p && p.maxHp > 0 && p.alive !== false && p.hp / p.maxHp < 0.3 && now >= this.heartNext) {
       const r = p.hp / p.maxHp; this.play('heartbeat', { volume: 0.5 + (0.3 - r) * 1.5, bus: 'sfx' }); this.heartNext = now + 0.65 + r * 1.5;
@@ -149,6 +150,7 @@ export class AudioSystem {
   setMuted(m) { this.muted = !!m; this._applyVolumes(); }
   list() { return SFX_NAMES.slice(); }
   stats() { return { state: this.ac?.state || 'locked', voices: this.voices.length, buffers: this.buffers.size, pending: this.queue.length, intensity: +this.intensity.toFixed(3), boss: this.boss, theme: this.theme }; }
+  _endBeam(entity) { const b = this.beams.get(entity); if (!b) return; this.beams.delete(entity); if (b.voice.alive) { this._stopVoice(b.voice, 0.08); this.play('beam_stop', { pos: isPlayer(entity) ? null : posOf(entity), volume: 0.6 }); } }
   _combat(amount) { this.lastCombat = performance.now() / 1000; this.intensityTarget = Math.min(1, this.intensityTarget + amount); }
 
   // ------------------------------------------------------------------ event → sound design
@@ -213,13 +215,27 @@ export class AudioSystem {
     on('boss:phase', ({ boss }) => { this.play('boss_phase', { pos: posOf(boss), volume: 0.9, important: true }); this.setBoss(true); this._combat(1); });
     on('room:clear', () => { this.play('room_clear', { volume: 0.8 }); this.intensityTarget = 0; this.setIntensity(0, 3); });
     for (const [ev, n] of [['ui:click', 'ui_click'], ['ui:hover', 'ui_hover'], ['ui:confirm', 'ui_confirm'], ['ui:back', 'ui_back'], ['ui:open', 'ui_confirm'], ['ui:close', 'ui_back']]) on(ev, () => this.play(n));
+    // ---- guns: distinct archetypes; beams hold a looping hum per entity until fire stops for > 0.15 s
+    on('gun:fire', ({ entity, kind = 'rifle', muzzle, weapon }) => {
+      const pl = isPlayer(entity); const pos = pl ? null : muzzle || posOf(entity); const v = pl ? 0.85 : 0.6;
+      if (kind === 'beam') {
+        let b = this.beams.get(entity);
+        if (!b || !b.voice.alive) { this.play('beam_start', { pos, volume: v * 0.8 }); const h = this.play('beam_hum', { pos, volume: v * 0.55, loop: true, detune: 0, important: pl }); if (h) { b = { voice: h.voice, last: 0 }; this.beams.set(entity, b); } }
+        if (b) b.last = performance.now() / 1000;
+      } else this.play({ scatter: 'gun_scatter', pistol: 'gun_pistol', cannon: 'gun_cannon', launcher: 'gun_cannon' }[kind] || 'gun_rifle', { pos, volume: v, detune: 0.05 });
+      if (!pl) this._combat(0.03);
+    });
+    on('gun:beam:stop', ({ entity }) => this._endBeam(entity));
+    on('gun:reload', ({ entity }) => this.play('gun_reload', { pos: isPlayer(entity) ? null : posOf(entity), volume: 0.7 }));
+    on('gun:overheat', ({ entity }) => this.play('gun_overheat', { pos: isPlayer(entity) ? null : posOf(entity), volume: 0.8 }));
+    on('gun:dry', ({ entity }) => this.play('gun_dry', { pos: isPlayer(entity) ? null : posOf(entity), volume: 0.7 }));
     on('audio:play', ({ name, ...opts }) => this.play(name, opts));
     on('scene:entered', ({ name, params = {} }) => {
       if (typeof window !== 'undefined' && window.__game && !window.__game.audio) window.__game.audio = this;
       const planet = String(params.planet || '').toLowerCase();
       const theme = name === 'dungeon' ? (['kharon', 'ilyth', 'varn'].find((p) => planet.includes(p)) || 'kharon') : name === 'lab' ? 'kharon' : 'ember';
       this.setBoss(false); this.intensityTarget = 0; this.setTheme(theme);
-      for (const v of [...this.hums.values()]) this._stopVoice(v, 0.1); this.hums.clear();
+      for (const v of [...this.hums.values()]) this._stopVoice(v, 0.1); this.hums.clear(); for (const e of [...this.beams.keys()]) this._endBeam(e);
     });
   }
   dispose() { this._unsub.forEach((f) => f()); clearInterval(this._timer); try { this.ac?.close(); } catch {} }

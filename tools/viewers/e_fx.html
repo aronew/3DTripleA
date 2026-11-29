@@ -24,7 +24,7 @@ import installFx from '/src/fx/index.js';
 
 const q = new URLSearchParams(location.search);
 const MODE = q.get('fx') || 'all';
-document.getElementById('hud').innerHTML = ['all', 'swing', 'impact', 'telegraph', 'dash', 'projectile', 'status', 'death', 'numbers']
+document.getElementById('hud').innerHTML = ['all', 'swing', 'impact', 'telegraph', 'dash', 'projectile', 'status', 'death', 'numbers', 'guns']
   .map((m) => `<a href="?fx=${m}${q.get('hc') ? '&hc=1' : ''}" class="${m === MODE ? 'on' : ''}">${m}</a>`).join('') + ` <a href="?fx=${MODE}&hc=${q.get('hc') ? '' : 1}">[hc]</a>`;
 const mem = new Map(); const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
 const settings = new Settings(storage);
@@ -148,6 +148,16 @@ if (MODE === 'numbers') {
   S.P = 1.5; const p = dummy(0, 4, { team: 'player', facing: N, color: 0x3a4652 }); const es = [-3, 0, 3].map((x) => dummy(x, 0));
   at(0.05, () => hit(es[0], p, { damage: 23 })); at(0.05, () => hit(es[1], p, { damage: 118, crit: true })); at(0.05, () => hit(es[2], p, { damage: 7, element: 'ember', tags: ['dot'] }));
   at(0.25, () => hit(p, es[1], { damage: 15 })); at(0.4, () => hit(es[2], p, { damage: 31, element: 'arc' }));
+}
+if (MODE === 'guns') {
+  S.P = 1.6; const p = dummy(-6, 2.5, { team: 'player', facing: Math.PI / 2, color: 0x3a4652 }); const p2 = dummy(-6, -1, { team: 'player', facing: Math.PI / 2, color: 0x3a4652 }); const p3 = dummy(-6, -4, { team: 'player', facing: Math.PI / 2, color: 0x3a4652 });
+  const t = dummy(5, 2.5, { facing: -Math.PI / 2 }); const t2 = dummy(4, -1, { facing: -Math.PI / 2 });
+  const mz = (e) => ({ x: e.pos.x + 0.6, y: 1.25, z: e.pos.z });
+  at(0.05, () => E('gun:fire', { entity: p, weapon: 'rifle', kind: 'rifle', muzzle: mz(p), dir: { x: 1, z: 0 }, to: { x: 4.6, y: 1.2, z: 2.5 }, hit: true }));
+  at(0.30, () => E('gun:fire', { entity: p, weapon: 'rifle', kind: 'rifle', element: 'ember', muzzle: mz(p), dir: { x: 1, z: 0 }, to: { x: 4.6, y: 1.2, z: 2.5 }, hit: true }));
+  at(0.05, () => E('gun:fire', { entity: p2, kind: 'scatter', muzzle: mz(p2), dir: { x: 1, z: 0 } }));
+  for (let i = 0; i < 40; i++) at(0.05 + i / 60, () => E('gun:fire', { entity: p3, kind: 'beam', muzzle: mz(p3), dir: { x: 1, z: 0.05 }, range: 9 }));
+  at(0.9, () => E('gun:overheat', { entity: p3 }));
 }
 if (MODE === 'all') {
   S.P = 2.4; const { p, e } = swingScenario(0, 0.5);

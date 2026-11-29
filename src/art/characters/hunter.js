@@ -413,7 +413,7 @@ export function createHunter(opts = {}) {
   if (w) rig.setWeapon(createWeaponModel(w), w);
   if (opts.sidearm !== false) {
     rig.pistol = createWeaponModel('arc_pistol'); rig.attach(rig.pistol, 'holster');
-    rig.sockets.muzzle = rig.pistol.userData.sockets.muzzle;
+    if (rig.weaponKind !== 'gun') rig.sockets.muzzle = rig.pistol.userData.sockets.muzzle;
   }
   return rig;
 }

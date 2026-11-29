@@ -74,7 +74,7 @@ describe('gun primaries', () => {
   for (const id of ['ember_rifle', 'scatter_cannon', 'void_lance_beam']) {
     it(`${id}: model sockets, held two-handed through aim/fire/reload while running`, () => {
       const w = C.createWeaponModel(id); for (const s of ['tip', 'base', 'muzzle']) expect(w.userData.sockets[s]).toBeTruthy();
-      const r = C.createHunter({ weapon: id }); expect(r.weaponKind).toBe('gun'); expect(r.sockets.muzzle).toBe(w.userData.sockets.muzzle === r.sockets.muzzle ? r.sockets.muzzle : r.meleeModel.userData.sockets.muzzle);
+      const r = C.createHunter({ weapon: id }); expect(r.weaponKind).toBe('gun'); expect(r.sockets.muzzle).toBe(r.meleeModel.userData.sockets.muzzle);
       const hand = new THREE.Vector3(), grip = new THREE.Vector3();
       for (const c of ['gun_aim', 'gun_fire', 'gun_reload']) for (let t = 0; t <= 1.0001; t += 0.1) {
         r.root.position.z += 4 / 60; r.update(1 / 60, { speed: 4, moveLocal: { x: 0, z: 1 }, aimLocal: { x: 0.5, z: 0.8 }, action: { name: c, t } });
