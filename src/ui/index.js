@@ -24,6 +24,7 @@ const SCREENS = {
   credits: () => import('./screens/credits.js'),
   confirm: () => import('./screens/confirm.js'),
   rekindle: () => import('./screens/rekindle.js'),
+  titleMenu: () => import('./screens/titleMenu.js'),
 };
 
 const KEY_INTENTS = {
@@ -145,6 +146,7 @@ export class UIManager {
 
   // ---------------------------------------------------------------- per-frame
   update(dt) {
+    dt = Math.max(0, dt);
     const dev = deviceOf(this.ctx);
     if (dev !== this.device) { this.device = dev; this.top()?.refreshHints?.(); this.hud.onDevice?.(); if (this.promptKey !== null) this._renderPrompt(); this.titleRefresh?.(); }
     const intents = this._pollPad(dt);
@@ -219,7 +221,12 @@ export class UIManager {
     this.fadeEl.classList.toggle('on', on);
     return new Promise((r) => setTimeout(r, instant ? 0 : ms));
   }
-  sound(name) { try { this.ctx.audio?.play?.('ui_' + name, { bus: 'ui' }); } catch { /* audio optional */ } }
+  sound(name) {
+    const map = { focus: 'ui_hover', confirm: 'ui_confirm', back: 'ui_back', open: 'ui_click', tab: 'ui_click', tick: 'ui_hover', toast: 'ui_click', error: 'ui_back' };
+    const id = map[name] || (name.startsWith('loot_') ? null : 'ui_confirm'); if (!id) return;
+    const now = performance.now(); if (name === 'focus' || name === 'tick') { if (now - (this._lastHover || 0) < 45) return; this._lastHover = now; }
+    try { this.ctx.audio?.play?.(id, { bus: 'ui', volume: name === 'focus' ? 0.5 : 0.8 }); } catch { /* audio optional */ }
+  }
   glyph(action) { return glyphFor(this.ctx, action); }
   icon(name) { return icon(name); }
 }

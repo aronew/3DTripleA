@@ -13,7 +13,7 @@ import { TOKEN_CAPS } from './tokens.js';
 const D = Math.PI / 180;
 export const BOSS_DEFS = {
   anvil_sovereign: {
-    type: 'anvil_sovereign', tier: 'boss', name: 'The Anvil Sovereign', planet: [1], role: 'boss', weight: 'boss',
+    type: 'anvil_sovereign', tier: 'boss', boss: true, name: 'The Anvil Sovereign', planet: [1], role: 'boss', weight: 'boss',
     hp: 2400, armor: 30, resist: { physical: 0.1, ember: 0.6, arc: 0, void: 0 }, poise: 320, mass: 40, radius: 1.6, height: 5.2,
     speed: 2.3, accel: 8, turnRate: 2.0, aggroRange: 40, flinch: false, staggerTime: 3.2, punishMult: 1.4, color: 0x3a2c26,
     phaseAt: [0.66, 0.33], transitionTime: 1.8, arenaRadius: 13,
@@ -58,7 +58,7 @@ export class AnvilSovereign extends Enemy {
   constructor(sys, def, x, z, opts = {}) {
     super(sys, def, x, z, { ...opts, kind: 'boss', initialCooldown: 0 });
     this.brain = BOSS_BRAIN; this.phase = 1; this.patIdx = 0; this.chaseT = 0; this.enraged = false; this.ringT = 0;
-    this.arena = opts.arena || { x, z, r: def.arenaRadius }; this.minions = new Set(); this.punishMult = def.punishMult;
+    this.arena = opts.arena || autoArena(sys, x, z, def.arenaRadius); this.minions = new Set(); this.punishMult = def.punishMult;
     this.transitionT = 0; this.pendingPhases = [];
     if (!sys.tokens.caps.boss) sys.tokens.caps.boss = { ...TOKEN_CAPS.boss };
     sys.emit('boss:spawn', { boss: this, name: def.name });
@@ -162,6 +162,13 @@ export class AnvilSovereign extends Enemy {
     this.sys.hazards.length = 0;
     this.sys.emit('boss:defeated', { boss: this });
   }
+}
+
+/** Arena circle from the boss room: median wall clearance around the spawn (capped by def.arenaRadius). */
+function autoArena(sys, x, z, maxR) {
+  if (!sys.col) return { x, z, r: maxR }; const ds = [];
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; ds.push(sys.clearance(x, z, Math.sin(a), Math.cos(a), 30, 0.2)); }
+  ds.sort((a, b) => a - b); return { x, z, r: Math.max(6, Math.min(maxR, ds[8])) };
 }
 
 export function createBoss(sys, type, x, z, opts = {}) {

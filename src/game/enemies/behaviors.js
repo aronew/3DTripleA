@@ -47,12 +47,12 @@ export const BRAINS = {
         if (fan && e.lastHitWall && e.tryAttack(fan, t)) return;
         e.navAway(t.pos.x, t.pos.z, e.def.speed); return;
       }
-      if (los && d <= hi + 1.5) {
+      if (los && d <= hi + 1.5 && (d >= lo - 0.75 || e.lastHitWall)) {
         const a = e.pickAttack(d, (x) => (x.id === 'fan' ? d < 7.5 : true));
         if (a && e.facingDiff(t.pos.x, t.pos.z) < 0.5 && e.tryAttack(a, t)) return;
       }
       if (d > hi || !los) { e.navTo(t.pos.x, t.pos.z, e.def.speed, dt); return; }
-      if (d < lo) { e.navAway(t.pos.x, t.pos.z, e.def.speed * 0.7); return; }
+      if (d < lo) { e.navAway(t.pos.x, t.pos.z, e.def.speed); return; }
       // strafe tangentially
       e.strafeT -= dt; if (e.strafeT <= 0 || e.lastHitWall) { e.strafeSign = -e.strafeSign; e.strafeT = 1.4 + e.sys.rng.next() * 1.6; }
       const dx = (t.pos.x - e.pos.x) / d, dz = (t.pos.z - e.pos.z) / d;

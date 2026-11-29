@@ -31,16 +31,16 @@ export function buildArena(theme, rng, opts = {}) {
   for (let x = -PX + 1; x <= PX - 1; x += 2) for (let z = -PZ + 1; z <= PZ - 1; z += 2) {
     const border = Math.abs(x) === PX - 1 || Math.abs(z) === PZ - 1; const r = Math.hypot(x, z);
     let v = border ? 'alt' : 'plain';
-    if (!border && r > 6.2 && rng.chance(0.14)) v = 'cracked';
+    if (!border && r > 6.2 && rng.chance(0.1)) v = 'cracked';
     if (border && rng.chance(0.2)) v = 'cracked';
     cells.push({ x, z, variant: v });
   }
-  // outer hall floor strips (E/W) and south apron
-  const hall = [];
-  for (const s of [-1, 1]) for (let x = PX + 0.8 + CH_W + 1; x <= PX + 0.8 + CH_W + 5; x += 2) for (let z = -PZ + 1; z <= PZ + 3; z += 2) hall.push({ x: s * x, z, variant: rng.chance(0.25) ? 'cracked' : 'alt' });
-  for (let x = -PX - 3; x <= PX + 3; x += 2) for (let z = PZ + 0.8 + CH_W + 1; z <= PZ + 0.8 + CH_W + 3; z += 2) hall.push({ x, z, variant: rng.chance(0.3) ? 'cracked' : 'alt' });
   root.add(K.floorField(theme, rng, { cells }));
-  const hallField = K.floorField(theme, rng, { cells: hall, jitter: 2.5 }); root.add(hallField);
+  // outer hall floor strips (E/W) and south apron — separate fields so each grout plane stays under its own slabs
+  const hx0 = PX + 0.8 + CH_W + 1;
+  for (const s of [-1, 1]) { const h = []; for (let x = hx0; x <= hx0 + 4; x += 2) for (let z = -PZ + 1; z <= PZ + 3; z += 2) h.push({ x: s * x, z, variant: rng.chance(0.25) ? 'cracked' : 'alt' }); root.add(K.floorField(theme, rng, { cells: h, jitter: 2.5 })); }
+  { const h = []; for (let x = -PX - 3; x <= PX + 3; x += 2) for (let z = PZ + 0.8 + CH_W + 1; z <= PZ + 0.8 + CH_W + 3; z += 2) h.push({ x, z, variant: rng.chance(0.3) ? 'cracked' : 'alt' }); root.add(K.floorField(theme, rng, { cells: h, jitter: 2.5 })); }
+
 
   // ---------------------------------------------------------------- ritual circle (bronze inlays + carved band)
   const ring = (r0, r1, mat, y = 0.012, h = 0.02) => put(stat, lathe([[r0, 0], [r1, 0], [r1, h], [r0, h]], 64, 0, false), mat, 0, y - h, 0, 0, { cast: false });

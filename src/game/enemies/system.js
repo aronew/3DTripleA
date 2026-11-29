@@ -11,6 +11,7 @@ import { shapeContains, cloneShape, makeShape, HIT_PAD_FACTOR } from './shapes.j
 import { ENEMY_DEFS, PROJECTILE_DEFS, COLORS } from './defs.js';
 import { Enemy } from './enemy.js';
 import { loadModelFactories, modelFactoriesSync, createRig } from './rig.js';
+import { installEnemyDebug } from './debug.js';
 
 const systems = new WeakMap();
 const _v = new THREE.Vector3();
@@ -47,8 +48,9 @@ export class EnemySystem {
       this._offLeave = bus.on('scene:leaving', () => this.dispose());
       this.driven = true;
     }
-    if (typeof window !== 'undefined' && window.__game && opts.debug !== false) import('./debug.js').then((m) => m.installEnemyDebug(this)).catch(() => {});
+    this.debugApi = opts.debug !== false && typeof window !== 'undefined'; this._dbgT = 0; this._ensureDebug();
   }
+  _ensureDebug() { if (this.debugApi && window.__game && window.__game.enemies?.sys !== this) installEnemyDebug(this); }
   nextId(type) { return `${type}#${++this._id}`; }
   emit(type, payload) { this.events.emit(type, payload); }
   target() { const p = this.world.player; return p && p.alive !== false ? p : null; }
@@ -60,6 +62,7 @@ export class EnemySystem {
   // ------------------------------------------------------------------ spawning
   spawn(type, x, z, opts = {}) {
     const def = ENEMY_DEFS[type]; if (!def) throw new Error('Unknown enemy type ' + type);
+    if (def.role === 'boss') return this.spawnBoss(type, x, z, opts);
     if (this.col) { const r = this.col.resolve(x, z, def.radius); x = r.x; z = r.z; }
     const e = new Enemy(this, def, x, z, opts); this._add(e); return e;
   }
@@ -114,7 +117,7 @@ export class EnemySystem {
     e.think(dt);
   }
   _shared(dt) {
-    this.time += dt; this.tokens.tick(dt);
+    this.time += dt; this.tokens.tick(dt); if (this.debugApi && (this._dbgT -= dt) <= 0) { this._dbgT = 1; this._ensureDebug(); }
     const t = this.target(); if (t && this.flow) this.flow.update(t.pos.x, t.pos.z, dt);
     for (const d of this.directors) d.update(dt);
     this._pending(dt); this._hazards(dt); this._flank(dt);
@@ -288,5 +291,6 @@ export class EnemySystem {
     if (this.disposed) return; this.disposed = true; this._offTick?.(); this._offLeave?.();
     for (const e of [...this.list]) this.despawn(e); this.hazards.length = 0; this.hitboxes.length = 0; this.projectiles.length = 0; this.views?.dispose(); this.directors.length = 0;
     systems.delete(this.world); if (this.world.enemySystem === this) this.world.enemySystem = null;
+    if (typeof window !== 'undefined' && window.__game?.enemies?.sys === this) delete window.__game.enemies;
   }
 }

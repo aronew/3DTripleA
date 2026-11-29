@@ -17,6 +17,9 @@ import { defaultCombatStats, applyMetaStats } from './stats.js';
 import { ProcRuntime } from '../combat/procs.js';
 
 export { PLAYER_TUNING };
+const CTX_MOVE = Object.freeze({ dash: true, heavy: true, special: true, light: true, ranged: true, heal: true, swap: true, consumeFailed: true });
+const CTX_DASH_ONLY = Object.freeze({ dash: true });
+const CTX_DASH_CANCEL = Object.freeze({ heavy: true, special: true, light: true, ranged: true });
 const BUFFERED = new Set(['attack', 'heavy', 'special', 'ranged', 'dash', 'heal', 'swap', 'interact']);
 const TAU = Math.PI * 2;
 const wrap = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
@@ -211,7 +214,7 @@ export class Player {
 
   // ── move
   _tickMove(dt) {
-    if (this._tryActions({ dash: true, heavy: true, special: true, light: true, ranged: true, heal: true, swap: true, consumeFailed: true })) { this._runCurrent(dt); return; }
+    if (this._tryActions(CTX_MOVE)) { this._runCurrent(dt); return; }
     this._locomote(dt, 1);
     const sp = Math.hypot(this.moveVel.x, this.moveVel.z);
     if (this.aimSource === 'stick' || this.aimHoldT > 0) this._turnToward(this.aimDir.x, this.aimDir.z, this.T.turnRate, dt);
@@ -255,15 +258,10 @@ export class Player {
       const dashOk = f >= (c.dash ?? W + A);
       const chainOk = def.next && f >= (c.chain ?? W + A) && f <= (c.chainEnd ?? 999);
       const isRanged = def.kind === 'ranged';
-      if (this._tryActions({
-        dash: dashOk,
-        heavy: recover && !isRanged || (isRanged && f >= (c.chain ?? 99)),
-        special: recover,
-        light: chainOk || (isRanged && f >= (c.chain ?? 99)),
-        chainTo: chainOk ? this.weapon.attacks[def.next] : null,
-        ranged: (isRanged && f >= (c.chain ?? 99)) || (!isRanged && recover),
-        heal: false, swap: false,
-      })) { this._runCurrent(dt); return; }
+      const fl = this._fl || (this._fl = {}), rangedChain = isRanged && f >= (c.chain ?? 99);
+      fl.dash = dashOk; fl.heavy = (recover && !isRanged) || rangedChain; fl.special = recover; fl.light = !!chainOk || rangedChain;
+      fl.chainTo = chainOk ? this.weapon.attacks[def.next] : null; fl.ranged = rangedChain || (!isRanged && recover);
+      if (this._tryActions(fl)) { this._runCurrent(dt); return; }
       // holding the sidearm trigger re-fires at the auto cadence
       if (isRanged && f >= SIDEARM.autoFireFrames && this.input.held('ranged') && this.ammo > 0) { this._fire(); this._tickAttack(dt, true); return; }
     }
@@ -370,7 +368,7 @@ export class Player {
   }
   _tickCharge(dt) {
     const ch = this.charge, H = this.weapon.heavy, C = H.charge;
-    if (this._tryActions({ dash: true })) { this.events?.emit('charge:cancel', { entity: this }); this._runCurrent(dt); return; }
+    if (this._tryActions(CTX_DASH_ONLY)) { this.events?.emit('charge:cancel', { entity: this }); this._runCurrent(dt); return; }
     ch.t += dt * (this.stats.heavyChargeSpeed || 1);
     let lvl = 0; for (let i = 0; i < C.levels.length; i++) if (ch.t >= C.levels[i]) lvl = i;
     if (lvl > ch.level) { ch.level = lvl; this.events?.emit('charge:level', { entity: this, level: lvl, weapon: this.weaponId }); this.events?.emit('camera:shake', { strength: 0.08 + 0.06 * lvl, duration: 0.12 }); }
@@ -401,7 +399,7 @@ export class Player {
   _tickDash(dt) {
     const D = this.T.dash, ds = this.dash, T = D.duration;
     // dash → attack cancel on the last 30%
-    if (ds.t / T >= D.attackCancelFrom - 1e-9 && this._tryActions({ heavy: true, special: true, light: true, ranged: true })) { this.ghost = false; this._runCurrent(dt); return; }
+    if (ds.t / T >= D.attackCancelFrom - 1e-9 && this._tryActions(CTX_DASH_CANCEL)) { this.ghost = false; this._runCurrent(dt); return; }
     const prof = (u) => 1 - Math.pow(1 - Math.min(1, u), D.profile);
     const t0 = ds.t, t1 = Math.min(T, ds.t + dt);
     const d = D.distance * (prof(t1 / T) - prof(t0 / T));
@@ -421,7 +419,7 @@ export class Player {
   _startHeal() { this.heal = { t: 0, applied: false }; this.atk = null; this._setState('heal'); this.events?.emit('heal:start', { entity: this }); }
   _tickHeal(dt) {
     const F = this.T.flask, h = this.heal;
-    if (h.applied && this._tryActions({ dash: true })) { this._runCurrent(dt); return; }
+    if (h.applied && this._tryActions(CTX_DASH_ONLY)) { this._runCurrent(dt); return; }
     h.t += dt;
     if (!h.applied && h.t >= F.applyAt) {
       h.applied = true; this.flasks--; const before = this.hp; this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * this.flaskHealFrac));
@@ -455,7 +453,7 @@ export class Player {
   }
   _tickHurt(dt) {
     const h = this.hurt; h.t += dt;
-    if (h.t >= this.T.hurtDashCancel && this._tryActions({ dash: true })) { this.hurt = null; this._runCurrent(dt); return; }
+    if (h.t >= this.T.hurtDashCancel && this._tryActions(CTX_DASH_ONLY)) { this.hurt = null; this._runCurrent(dt); return; }
     this._locomote(dt, 0);
     if (h.t >= h.dur) { this.hurt = null; this._setState('move'); }
   }

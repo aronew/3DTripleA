@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ASH CIRCUIT — SFX / music audition (E)</title>
+<style>
+body{margin:0;background:#0b0c10;color:#d8d2c6;font:13px system-ui,sans-serif;padding:14px 18px}
+h1{font-size:16px;color:#3fe3ff;margin:0 0 8px}h2{font-size:13px;color:#ff8a2a;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.08em}
+button{background:#16181f;color:#e6e0d4;border:1px solid #3a3226;border-radius:2px;padding:5px 9px;margin:2px;cursor:pointer;font:12px ui-monospace,monospace}
+button:hover{border-color:#3fe3ff}button.on{background:#0f3a44;border-color:#3fe3ff}
+label{margin-right:14px}table{border-collapse:collapse;font:11px ui-monospace,monospace;margin-top:6px}td,th{padding:2px 8px;border-bottom:1px solid #222;text-align:right}td:first-child,th:first-child{text-align:left}
+.bad{color:#ff6470}.ok{color:#62e09a}#state{color:#9aa}
+</style>
+</head>
+<body>
+<h1>ASH CIRCUIT — synthesized audio audition</h1>
+<div id="state">AudioContext locked — click anything to start.</div>
+<h2>Music &amp; ambience</h2>
+<div id="music"></div>
+<div><label>intensity <input id="int" type="range" min="0" max="1" step="0.01" value="0"></label><label>pitch <input id="pitch" type="range" min="0.5" max="1.5" step="0.01" value="1"></label><label>pan <input id="pan" type="range" min="-1" max="1" step="0.1" value="0"></label></div>
+<h2>Sound effects</h2>
+<div id="sfx"></div>
+<h2>Offline analysis (OfflineAudioContext through the real mixer)</h2>
+<button id="an">Run analysis</button><div id="out"></div>
+<script type="module">
+import { EventBus } from '/src/core/events.js';
+import { Settings } from '/src/core/settings.js';
+import installAudio, { buildMixer } from '/src/audio/index.js';
+import { SFX_NAMES, SFX, renderSfx } from '/src/audio/sfx.js';
+import { Music, Ambience, THEMES } from '/src/audio/music.js';
+import { stats } from '/src/audio/dsp.js';
+
+const mem = new Map(); const settings = new Settings({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) });
+const ctx = { settings, events: new EventBus(), scenes: { current: null } };
+const audio = installAudio(ctx); window.__audio = audio;
+const $ = (id) => document.getElementById(id);
+setInterval(() => { $('state').textContent = JSON.stringify(audio.stats()); }, 300);
+for (const n of SFX_NAMES) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { audio.unlock(); setTimeout(() => audio.play(n, { pitch: +$('pitch').value, pan: +$('pan').value, detune: 0 }), 30); }; $('sfx').appendChild(b); }
+for (const t of Object.keys(THEMES)) { const b = document.createElement('button'); b.textContent = 'theme: ' + t; b.onclick = () => { audio.unlock(); audio.setTheme(t); }; $('music').appendChild(b); }
+const bb = document.createElement('button'); bb.textContent = 'boss layer'; bb.onclick = () => { audio.unlock(); audio.setBoss(!audio.boss); bb.classList.toggle('on', audio.boss); }; $('music').appendChild(bb);
+$('int').oninput = (e) => audio.setIntensity(+e.target.value);
+
+// ---------------------------------------------------------------- offline analysis
+function wavB64(ab) { // 16-bit stereo
+  const ch = [ab.getChannelData(0), ab.getChannelData(ab.numberOfChannels > 1 ? 1 : 0)], n = ab.length, sr = ab.sampleRate;
+  const buf = new ArrayBuffer(44 + n * 4), v = new DataView(buf); const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 4, true);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) v.setInt16(44 + i * 4 + c * 2, Math.max(-32768, Math.min(32767, Math.round(ch[c][i] * 32767))), true);
+  let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s);
+}
+function mono(ab) { const a = ab.getChannelData(0), b = ab.getChannelData(ab.numberOfChannels > 1 ? 1 : 0); const m = new Float32Array(ab.length); for (let i = 0; i < m.length; i++) m[i] = Math.abs(a[i]) > Math.abs(b[i]) ? a[i] : b[i]; return m; }
+async function renderSfxOffline(name, sr = 44100) {
+  const def = SFX[name]; const dur = 0.2 + renderSfx(name, sr).length / sr + (def.reverb ? 1.2 : 0.1);
+  const ac = new OfflineAudioContext(2, Math.round(dur * sr), sr); const m = buildMixer(ac);
+  const d = renderSfx(name, sr); const b = ac.createBuffer(1, d.length, sr); b.copyToChannel(d, 0);
+  const s = ac.createBufferSource(); s.buffer = b; const g = ac.createGain(); s.connect(g); g.connect(m.buses[def.ui ? 'ui' : def.amb ? 'amb' : 'sfx']);
+  if (def.reverb) { const r = ac.createGain(); r.gain.value = def.reverb; g.connect(r); r.connect(m.sfxVerb); }
+  s.start(0.05); return ac.startRendering();
+}
+async function renderMusicOffline(theme, { intensity = 0, boss = false, seconds = 14, amb = true } = {}, sr = 44100) {
+  const ac = new OfflineAudioContext(2, Math.round(seconds * sr), sr); const m = buildMixer(ac);
+  const cache = new Map(); const getBuffer = (n, v) => { const k = n + v; if (!cache.has(k)) { const d = renderSfx(n, sr, v); const b = ac.createBuffer(1, d.length, sr); b.copyToChannel(d, 0); cache.set(k, b); } return cache.get(k); };
+  const mu = new Music(ac, m.buses.music, { reverb: m.musicVerb, noise: m.noise, seed: 11 }); mu.setTheme(theme); mu.setLayers(intensity, boss, 0, 0.01); mu.start(0.05); mu.schedule(seconds);
+  if (amb) { const a = new Ambience(ac, m.buses.amb, { noise: m.noise, getBuffer, seed: 5 }); a.setTheme(theme, 0); a.schedule(seconds); }
+  return ac.startRendering();
+}
+async function analyze() {
+  const rows = []; const t0 = performance.now(); const wavs = {};
+  for (const n of SFX_NAMES) { const ab = await renderSfxOffline(n); rows.push({ name: n, kind: 'sfx(mixer)', ...stats(mono(ab), ab.sampleRate) }); }
+  const music = [['ember', { intensity: 0 }], ['kharon', { intensity: 0 }], ['kharon', { intensity: 1 }], ['ilyth', { intensity: 0.5 }], ['varn', { intensity: 0 }], ['varn', { intensity: 1, boss: true }]];
+  for (const [th, o] of music) { const ab = await renderMusicOffline(th, o); const label = `music_${th}_i${o.intensity}${o.boss ? '_boss' : ''}`; rows.push({ name: label, kind: 'music+amb', ...stats(mono(ab), ab.sampleRate) }); if (label === 'music_kharon_i1' || label === 'music_varn_i1_boss' || label === 'music_ember_i0') wavs[label] = wavB64(ab); }
+  const ms = performance.now() - t0;
+  window.__analysis = { rows, ms, wavs };
+  $('out').innerHTML = `<div>${rows.length} renders in ${ms.toFixed(0)} ms</div><table><tr><th>name</th><th>kind</th><th>dur</th><th>peak dB</th><th>rms dB</th><th>crest</th><th>clip</th><th>NaN</th><th>silent</th></tr>` +
+    rows.map((r) => `<tr><td>${r.name}</td><td>${r.kind}</td><td>${r.duration.toFixed(2)}</td><td>${r.peakDb.toFixed(1)}</td><td>${r.rmsDb.toFixed(1)}</td><td>${r.crestDb.toFixed(1)}</td><td class="${r.clipped ? 'bad' : 'ok'}">${r.clipped}</td><td class="${r.nan ? 'bad' : 'ok'}">${r.nan}</td><td class="${r.silent ? 'bad' : 'ok'}">${r.silent}</td></tr>`).join('') + '</table>';
+  return { rows, ms };
+}
+$('an').onclick = analyze; window.__analyze = analyze;
+window.__game = { errors: [], stats: () => audio.stats() }; window.__ready = true;
+</script>
+</body>
+</html>

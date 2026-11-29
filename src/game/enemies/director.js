@@ -61,6 +61,7 @@ export class EncounterDirector {
   spawnPoints(n) {
     const col = this.sys.col; const t = this.sys.target(); const o = this.o; const pts = [];
     const area = this.area || (col ? { minX: col.originX, minZ: col.originZ, maxX: col.originX + col.width * col.cellSize, maxZ: col.originZ + col.height * col.cellSize } : { minX: -15, minZ: -15, maxX: 15, maxZ: 15 });
+    if (t && this.sys.flow) this.sys.flow.update(t.pos.x, t.pos.z, 0);
     const px = t ? t.pos.x : (area.minX + area.maxX) / 2, pz = t ? t.pos.z : (area.minZ + area.maxZ) / 2;
     const ok = (x, z, minD) => {
       if (x < area.minX + 1 || z < area.minZ + 1 || x > area.maxX - 1 || z > area.maxZ - 1) return false;

@@ -115,7 +115,7 @@ export class HumanoidRig extends CharacterRig {
     if (cfg.rimColor) this.mats = new RigMaterials({ rimColor: cfg.rimColor });
     const skel = buildSkeleton(cfg.defs); this.skel = skel; this.bones = skel.map;
     this.model = new THREE.Group(); this.model.name = 'model'; this.root.add(this.model);
-    this.model.add(skel.root); this.model.updateMatrixWorld(true);
+    this.model.add(skel.root); this.model.updateMatrixWorld(true); skel.skeleton.calculateInverses();
     const sb = new SkinBuilder(skel); cfg.build(sb, skel, this);
     this.tris = sb.tris;
     for (const mesh of sb.build(this.mats)) { this.model.add(mesh); mesh.bind(skel.skeleton, new THREE.Matrix4()); }

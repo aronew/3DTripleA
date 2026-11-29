@@ -26,7 +26,7 @@ export class TitleScene {
     s.add(new THREE.HemisphereLight(0x2a3446, 0x0c0604, 0.55));
     const key = new THREE.DirectionalLight(0xbcd0ff, 1.1); key.position.set(-6, 10, 8); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
     Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 }); key.shadow.bias = -0.0006; s.add(key);
-    const rim = new THREE.DirectionalLight(0xff7a2a, 3.2); rim.position.set(-4, 3, -12); s.add(rim);
+    const rim = new THREE.DirectionalLight(0xff7a2a, 3.2); rim.position.set(2, 5, -12); s.add(rim);
     const glow = new THREE.PointLight(0xff6a1a, 30, 14, 1.6); glow.position.set(1.5, 0.3, -2.5); s.add(glow); this.glow = glow;
     // ---- ledge
     const stone = M?.wall || this._m(new THREE.MeshStandardMaterial({ color: 0x1c1d22, roughness: 0.9 }));
@@ -38,21 +38,23 @@ export class TitleScene {
     add(new THREE.CylinderGeometry(3.55, 3.45, 0.32, 7), top, 0, -0.16, 0, 0.3);
     for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.4, r = 2.4 + rng.range(0, 1.2); add(new THREE.DodecahedronGeometry(rng.range(0.25, 0.6), 0), stone, Math.cos(a) * r, rng.range(-0.1, 0.15), Math.sin(a) * r + 0.6, rng.range(0, 3), rng.range(0, 3)); }
     // fallen pillar segment + bronze band, ember seams
-    add(new THREE.CylinderGeometry(0.55, 0.6, 3.2, 8), stone, -2.2, 0.35, 1.2, 0.5, 0, Math.PI / 2 - 0.12);
-    add(new THREE.TorusGeometry(0.6, 0.06, 6, 16), metal, -1.5, 0.42, 0.85, 0.5 + Math.PI / 2, 0, 0);
+    add(new THREE.CylinderGeometry(0.5, 0.55, 2.4, 8), stone, 2.6, 0.3, -1.6, -0.4, 0, Math.PI / 2 - 0.1);
+    add(new THREE.TorusGeometry(0.55, 0.06, 6, 16), metal, 2.0, 0.36, -1.35, -0.4 + Math.PI / 2, 0, 0);
     add(new THREE.BoxGeometry(0.06, 0.02, 2.4), glowM, 0.8, 0.005, -1.2, 0.7).castShadow = false;
     add(new THREE.BoxGeometry(0.05, 0.02, 1.4), glowM, -0.6, 0.005, -2.0, -0.4).castShadow = false;
     // distant ruin silhouettes
     const ruin = this._m(new THREE.MeshStandardMaterial({ color: 0x0b0b0e, roughness: 1 }));
-    for (let i = 0; i < 9; i++) { const x = -60 + i * 15 + rng.range(-4, 4), h = rng.range(10, 34); add(new THREE.BoxGeometry(rng.range(2, 5), h, rng.range(2, 5)), ruin, x, h / 2 - 22, -70 - rng.range(0, 30), rng.range(0, 1)); }
+    for (let i = 0; i < 11; i++) { const x = -70 + i * 13 + rng.range(-4, 4), h = rng.range(14, 40), w = rng.range(1.2, 3); const sp = add(new THREE.CylinderGeometry(w * rng.range(0.25, 0.6), w, h, rng.int(4, 6), 1), ruin, x, h / 2 - 24, -80 - rng.range(0, 40), rng.range(0, 1), 0, rng.range(-0.06, 0.06)); sp.castShadow = false; }
+    for (let i = 0; i < 4; i++) { const x = -40 + i * 24 + rng.range(-5, 5); const arch = add(new THREE.TorusGeometry(rng.range(5, 9), 0.9, 4, 12, Math.PI * rng.range(0.55, 1)), ruin, x, -14, -120 - rng.range(0, 20), 0, 0, rng.range(-0.2, 0.2)); arch.castShadow = false; }
     // ---- the Warden
     if (hunter?.createHunter) { try { this.rig = hunter.createHunter({}); } catch (e) { console.warn('[title] hunter failed', e); } }
     if (!this.rig) this.rig = fallbackWarden(this.disposables);
-    this.rig.root.position.set(0.4, 0, -0.6); this.rig.root.rotation.y = Math.PI * 0.92; s.add(this.rig.root);
+    this.rig.root.position.set(0.4, 0, -0.6); this.rig.root.rotation.y = Math.PI * 1.1; s.add(this.rig.root);
     this.rigState = { speed: 0, maxSpeed: 7, moveLocal: { x: 0, z: 0 }, turnRate: 0, grounded: true, action: null, hitReact: null, stagger: false, dead: false, deathT: 0, dash: null, aimLocal: { x: 0, z: 1 } };
     this.rig.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
     // ---- embers
-    if (atmo?.createParticles && theme) { try { const p = atmo.createParticles({ ...theme, particles: { ...theme.particles, count: 260, height: 9, rise: 0.35, drift: 0.6, size: 0.06 } }, rng.fork('p'), { bounds: { minX: -12, maxX: 10, minZ: -14, maxZ: 6 }, floorY: -4 }); s.add(p); this.particles = p; } catch (e) { console.warn(e); } }
+    // NOTE: D's createParticles whites out the frame from this low camera (huge point sizes near the lens) → own embers.
+    void atmo;
     if (!this.particles) this._embers(rng);
     this.camera.position.set(4, 2, 7);
     ctx.ui?.setMode?.('title');
@@ -64,7 +66,7 @@ export class TitleScene {
     const m = this._m(new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: `varying vec3 vP; void main(){ float h = vP.y; vec3 top = vec3(0.01,0.012,0.02); vec3 hor = vec3(0.10,0.035,0.02);
-        float glow = pow(max(0., dot(normalize(vP), normalize(vec3(-0.3,0.08,-1.)))), 6.);
+        float glow = pow(max(0., dot(normalize(vP), normalize(vec3(0.17,0.22,-1.)))), 5.);
         vec3 c = mix(hor, top, smoothstep(-0.05, 0.45, h)) + vec3(0.5,0.16,0.04)*glow*0.6; c *= smoothstep(-0.6, 0.0, h)*0.8+0.2; gl_FragColor = vec4(c,1.); }` }));
     this.scene.add(new THREE.Mesh(g, m));
   }
@@ -75,14 +77,14 @@ export class TitleScene {
       fragmentShader: `uniform float uT; varying vec3 vN; varying vec3 vW; varying vec3 vL;
         float hs(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
         float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); float a=mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y); float b=mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y); return mix(a,b,f.z); }
-        void main(){ vec3 n = normalize(vN); vec3 v = normalize(-vW); vec3 L = normalize(vec3(0.7,0.35,0.2));
+        void main(){ vec3 n = normalize(vN); vec3 v = normalize(-vW); vec3 L = normalize(vec3(0.9,0.5,0.35));
           float d = max(0., dot(n, L)); float fr = pow(1. - max(0., dot(n, v)), 3.);
-          vec3 p = normalize(vL)*4.; float k = n3(p*2.+uT*0.01)*0.6 + n3(p*6.)*0.4; float cracks = smoothstep(0.62, 0.7, k);
+          vec3 p = normalize(vL)*4.; float k = n3(p*2.+uT*0.01)*0.6 + n3(p*6.)*0.4; float cracks = smoothstep(0.035, 0.0, abs(k - 0.55)) * smoothstep(0.3, 0.9, n3(p*1.3));
           vec3 base = mix(vec3(0.03,0.02,0.02), vec3(0.22,0.08,0.03), k) * d;
-          vec3 lava = vec3(1.6,0.45,0.08) * cracks * (0.25 + 0.75*(1.-d));
+          vec3 lava = vec3(1.4,0.38,0.06) * cracks * (0.3 + 0.7*(1.-d));
           vec3 atm = vec3(1.0,0.35,0.08) * fr * (0.4 + d*1.4);
           gl_FragColor = vec4(base + lava*0.6 + atm, 1.); }` }));
-    const p = new THREE.Mesh(g, m); p.position.set(-70, 18, -230); this.scene.add(p); this.planetMat = m;
+    const p = new THREE.Mesh(g, m); p.position.set(66, 56, -275); p.scale.setScalar(0.72); this.scene.add(p); this.planetMat = m;
   }
   _stars(rng) {
     const n = 900, pos = new Float32Array(n * 3);
@@ -100,15 +102,17 @@ export class TitleScene {
   }
   fixedUpdate() {}
   update(dt) {
+    dt = Math.max(0, dt); const fl = this.ctx.gfx?.flash; if (fl && fl.a > 1) fl.a = 0; // guard: engine can pass a negative first dt (inflates flash) — reported to lead
     const rm = this.ctx.settings.get('reducedMotion');
     this.t += dt * (rm ? 0.25 : 1);
     this.mats?.tickMaterials?.(dt);
     // slow orbiting camera: sweeping arc behind-right of the Warden, looking out toward the planet
-    const a = 0.55 + Math.sin(this.t * 0.06) * 0.35, R = 6.2;
-    this.camera.position.set(Math.sin(a) * R + 0.4, 1.35 + Math.sin(this.t * 0.11) * 0.15, Math.cos(a) * R - 0.6);
-    this._look.set(-2.6 + Math.sin(this.t * 0.05) * 0.3, 2.3, -10);
+    const a = 0.55 + Math.sin(this.t * 0.06) * 0.2, R = 6.6;
+    this.camera.position.set(-Math.sin(a) * R + 0.4, 1.35 + Math.sin(this.t * 0.11) * 0.15, Math.cos(a) * R - 0.6);
+    this._look.set(1.9 + Math.sin(this.t * 0.05) * 0.3, 2.7, -10);
     this.camera.lookAt(this._look);
-    this.rig?.update?.(dt, this.rigState);
+    // sub-step the rig: cloth springs are unstable at the engine's clamped 0.1 s frames (first frames / slow devices)
+    if (this.rig) { let left = Math.min(dt, 0.25); while (left > 1e-4) { const h = Math.min(left, 1 / 60); this.rig.update(h, this.rigState); left -= h; } }
     if (this.planetMat) { this.planetMat.uniforms.uT.value = this.t; }
     if (this.glow) this.glow.intensity = 26 + Math.sin(this.t * 3.1) * 3 + Math.sin(this.t * 7.3) * 2;
     if (this.emberPts) {

@@ -72,9 +72,9 @@ const cams = { game: new THREE.PerspectiveCamera(38, 1, 0.1, 200), close: new TH
 const height = main?.height || 1.8;
 function placeCams(target) {
   const tgt = target || new THREE.Vector3();
-  const pitch = 55 * Math.PI / 180, dist = model === 'lineup' ? 26 : 20;
+  const pitch = 55 * Math.PI / 180, dist = model === 'lineup' ? 26 : view === 'zoom' ? 6.5 + height : 20;
   cams.game.position.set(tgt.x, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.cos(pitch) * dist); cams.game.lookAt(tgt.x, tgt.y + 0.6, tgt.z);
-  const h = model === 'weapons' ? 1.0 : height; const cd = model === 'weapons' ? 3.2 : Math.max(3.4, h * 2.0);
+  const h = model === 'weapons' ? 1.0 : height; const cd = model === 'weapons' ? 3.2 : Math.max(4.2, h * 2.5);
   if (view === 'side') { cams.close.position.set(tgt.x + cd, tgt.y + h * 0.5, tgt.z); }
   else cams.close.position.set(tgt.x + cd * 0.55, tgt.y + h * 0.72, tgt.z + cd * 0.85);
   cams.close.lookAt(tgt.x, tgt.y + h * 0.48, tgt.z);
@@ -135,7 +135,7 @@ function frame() {
   renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.clear();
   if (composer && view === 'game') { composer.render(); return; }
   if (view === 'both') { renderView(cams.game, 0, 0, W / 2, H); renderView(cams.close, W / 2, 0, W / 2, H); }
-  else renderView(view === 'game' ? cams.game : cams.close, 0, 0, W, H);
+  else renderView(view === 'game' || view === 'zoom' ? cams.game : cams.close, 0, 0, W, H);
 }
 
 function renderStrip(n) {
@@ -144,7 +144,7 @@ function renderStrip(n) {
   renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.clear();
   const isClip = !!clipName || Q.get('dead') === '1';
   advance(isClip ? 0.5 : 1.5, () => (isClip ? 0 : null)); // settle
-  const cam = view === 'close' || view === 'side' ? cams.close : cams.game;
+  const cam = view === 'close' || view === 'side' ? cams.close : cams.game; if (view === 'zoom') cams.game.fov = 38;
   for (let i = 0; i < n; i++) {
     if (isClip) { const t = i / (n - 1); const prevT = Math.max(0, (i - 1) / (n - 1)); const seg = Math.max(1, Math.round((t - prevT) * dur * 60)); for (let k = 1; k <= seg; k++) advance(1 / 60, () => prevT + (t - prevT) * (k / seg)); }
     else if (i > 0) advance(stepS);

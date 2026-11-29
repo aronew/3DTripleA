@@ -20,24 +20,29 @@ const _v = new THREE.Vector3();
 
 /** Read a normalised HUD snapshot from a player entity. Reuses `out`. */
 export function readPlayer(p, out) {
-  const s = p.hudState?.() || null;
+  const s = p.hudState?.() || p.hud?.() || null;
+  const T = p.T || {};
   const g = (a, b, c) => (a ?? b ?? c);
   out.hp = g(s?.hp, p.hp, 0); out.maxHp = Math.max(1, g(s?.maxHp, p.maxHp, 100));
   out.flasks = g(s?.flasks, p.flasks, p.flask?.charges ?? p.healCharges ?? null);
-  out.maxFlasks = g(s?.maxFlasks, p.maxFlasks, p.flask?.max ?? p.stats?.flaskCharges ?? (out.flasks != null ? 3 : null));
+  out.maxFlasks = g(s?.maxFlasks, p.maxFlasks, p.flask?.max ?? T.flask?.charges ?? p.stats?.flaskCharges ?? (out.flasks != null ? 3 : null));
   out.dash = g(s?.dashCharges, p.dashCharges, p.dash?.charges ?? null);
-  out.maxDash = g(s?.maxDashCharges, p.maxDashCharges, p.dash?.max ?? p.stats?.dashCharges ?? (out.dash != null ? 2 : null));
-  out.dashRecharge = g(s?.dashRecharge, p.dashRecharge, p.dash?.recharge ?? 0);
+  out.maxDash = g(s?.maxDashCharges, p.maxDashCharges, p.dash?.max ?? T.dash?.charges ?? p.stats?.dashCharges ?? (out.dash != null ? 2 : null));
+  out.dashRecharge = s?.dashRecharge01 ?? (T.dash?.recharge && p.dashRecharge != null ? 1 - Math.min(1, p.dashRecharge / T.dash.recharge) : 0);
   out.ammo = g(s?.ammo, p.ammo, p.sidearm?.ammo ?? null);
-  out.maxAmmo = g(s?.maxAmmo, p.maxAmmo, p.sidearm?.maxAmmo ?? p.sidearm?.def?.ammo?.max ?? null);
+  out.maxAmmo = g(s?.maxAmmo ?? s?.ammoMax, p.maxAmmo, p.sidearm?.maxAmmo ?? p.sidearm?.def?.ammo?.max ?? null);
   out.reloading = !!g(s?.reloading, p.reloading, p.sidearm?.reloading);
-  out.weapons = g(s?.weapons, p.weapons, null);
+  out.weapons = g(s?.weapons, p.weapons, p.loadout ? p.loadout.map((id) => ({ id, name: weaponName(id), archetype: id })) : null);
   out.weaponIndex = g(s?.weaponIndex, p.weaponIndex, p.activeWeapon ?? 0);
   out.statuses = g(s?.statuses, p.statuses, null);
   out.name = s?.name || p.name || 'Warden';
   out.level = s?.level ?? p.level ?? null;
   return out;
 }
+
+const WDEFS = Object.values(import.meta.glob('../game/weapons/defs.js', { eager: true }))[0]?.WEAPONS || {};
+const WNAMES = {};
+function weaponName(id) { return WNAMES[id] ||= WDEFS[id]?.name || String(id).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
 
 export class Hud {
   constructor(ctx, ui) {

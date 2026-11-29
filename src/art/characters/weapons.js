@@ -16,8 +16,8 @@ function glaiveParts() {
   // haft: bronze, slightly tapered, from butt (-0.78) to collar (1.12)
   P.bronze.push(xf(cyl(0.022, 0.026, 1.9, 8), [0, 0.17, 0]));
   // leather grips at main (0) and secondary (-0.42) hand positions
-  P.leatherDark.push(xf(cyl(0.029, 0.029, 0.2, 8), [0, 0, 0]), xf(cyl(0.029, 0.029, 0.2, 8), [0, -0.42, 0]));
-  for (const y of [-0.12, 0.12, -0.3, -0.54, 0.6]) P.bronzeDark.push(xf(cyl(0.034, 0.034, 0.025, 8), [0, y, 0]));
+  P.leatherDark.push(xf(cyl(0.029, 0.029, 0.2, 8), [0, 0, 0]), xf(cyl(0.029, 0.029, 0.2, 8), [0, 0.34, 0]));
+  for (const y of [-0.12, 0.12, 0.22, 0.46, -0.5, 0.9]) P.bronzeDark.push(xf(cyl(0.034, 0.034, 0.025, 8), [0, y, 0]));
   // butt counterweight spike
   P.bronze.push(xf(lathe([[0.0, -0.98], [0.03, -0.9], [0.045, -0.82], [0.04, -0.76], [0.028, -0.74]], 8)));
   P.glowOrange.push(xf(cyl(0.047, 0.047, 0.012, 8), [0, -0.83, 0]));
@@ -41,7 +41,7 @@ function glaiveParts() {
 function hammerParts() {
   const P = { bronze: [], bronzeDark: [], leatherDark: [], obsidian: [], glowOrange: [], iron: [] };
   P.bronzeDark.push(xf(cyl(0.028, 0.032, 1.55, 8), [0, 0.26, 0]));
-  P.leatherDark.push(xf(cyl(0.035, 0.035, 0.26, 8), [0, 0, 0]), xf(cyl(0.035, 0.035, 0.18, 8), [0, -0.38, 0]));
+  P.leatherDark.push(xf(cyl(0.035, 0.035, 0.26, 8), [0, 0, 0]), xf(cyl(0.035, 0.035, 0.18, 8), [0, 0.4, 0]));
   P.bronze.push(xf(lathe([[0, -0.6], [0.05, -0.56], [0.055, -0.5], [0.035, -0.47]], 8)));
   // head: obsidian block with chamfers, striking faces along +-Z
   const hy = 1.2;
@@ -71,8 +71,8 @@ function pistolParts() {
 }
 
 const DEFS = {
-  ember_glaive: { kind: 'glaive', parts: glaiveParts, length: 2.0, grip2: -0.42, tip: [0, 1.98, 0.02], base: [0, 1.25, 0.05] },
-  riftbreaker_hammer: { kind: 'hammer', parts: hammerParts, length: 1.6, grip2: -0.38, tip: [0, 1.2, 0.36], base: [0, 1.2, -0.36] },
+  ember_glaive: { kind: 'glaive', parts: glaiveParts, length: 2.0, grip2: 0.34, tip: [0, 1.98, 0.02], base: [0, 1.25, 0.05] },
+  riftbreaker_hammer: { kind: 'hammer', parts: hammerParts, length: 1.6, grip2: 0.4, tip: [0, 1.2, 0.36], base: [0, 1.2, -0.36] },
   arc_pistol: { kind: 'pistol', parts: pistolParts, length: 0.3, grip2: 0, tip: [0, 0.07, 0.31], base: [0, 0.07, 0], muzzle: [0, 0.07, 0.31] },
 };
 const ALIAS = { glaive: 'ember_glaive', hammer: 'riftbreaker_hammer', pistol: 'arc_pistol' };

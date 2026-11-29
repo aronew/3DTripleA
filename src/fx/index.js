@@ -6,7 +6,7 @@ import { ParticleSystem, KIND } from './particles.js';
 import { CardPool } from './cards.js';
 import { SwingTrails } from './trails.js';
 import { Telegraphs } from './telegraphs.js';
-import { Projectiles } from './projectiles.js';
+import { Projectiles, projPos } from './projectiles.js';
 import { DamageNumbers } from './damageNumbers.js';
 import { frand, fseed } from './util.js';
 
@@ -33,7 +33,9 @@ const tagHas = (tags, t) => !!tags && (tags.has ? tags.has(t) : tags.includes?.(
 const posOf = (e) => e?.pos || e?.root?.position || null;
 const heightOf = (e) => e?.rig?.height || (e?.kind === 'boss' ? 4 : 1.7);
 const isPlayer = (e) => e?.team === 'player' || e?.kind === 'player';
-const elementOfWeapon = (w) => (w && typeof w === 'object' ? w.element || w.def?.element : typeof w === 'string' && /ember|molten|forge/.test(w) ? 'ember' : null) || 'physical';
+// weapon id → element; refreshed from A's weapon defs at install when available (dynamic import, failure tolerated)
+export const WEAPON_ELEMENT = { glaive: 'ember', hammer: 'void', arc_pistols: 'arc' };
+const elementOfWeapon = (w) => (w && typeof w === 'object' ? w.element || w.def?.element : typeof w === 'string' ? WEAPON_ELEMENT[w] || (/ember|molten|forge/.test(w) ? 'ember' : null) : null) || 'physical';
 
 export class FX {
   constructor(ctx) {
@@ -161,19 +163,19 @@ export class FX {
   }
 
   // ---------------------------------------------------------------- effects (also callable directly for tools)
-  swing({ entity, weapon, attackId = '', arc = {}, duration } = {}) {
+  swing({ entity, weapon, attackId = '', arc = {}, duration, t, facing: evFacing, kind } = {}) {
     const p = posOf(entity); if (!p) return;
-    const facing = entity.facing || 0; const angle = arc.angle ?? 2.2; const radius = arc.radius ?? 2.2;
+    const facing = evFacing ?? entity.facing ?? 0; const angle = arc.angle ?? 2.2; const radius = arc.radius ?? 2.2;
     let from = arc.from ?? -angle / 2, to = arc.to ?? angle / 2;
     if (!arc.absolute) { from += facing; to += facing; }
-    const heavy = /heavy|special|charge|slam/i.test(attackId) || arc.heavy;
+    const heavy = kind === 'heavy' || kind === 'special' || /heavy|_h\d|special|charge|slam/i.test(attackId) || arc.heavy;
     const element = arc.element || elementOfWeapon(weapon);
     let core = PALETTE.playerCore, edge = PALETTE.playerEdge, I = heavy ? 2.1 : 1.6;
     if (element === 'ember') { core = PALETTE.emberCore; edge = PALETTE.emberEdge; }
     else if (element === 'void') { core = PALETTE.voidCore; edge = PALETTE.voidEdge; }
     else if (element === 'arc') { core = PALETTE.arcCore; edge = PALETTE.arcEdge; }
     if (!isPlayer(entity)) { core = PALETTE.enemyCore; edge = PALETTE.enemyEdge; I *= 0.75; }
-    const sweep = arc.duration ?? duration ?? (heavy ? 0.16 : 0.1);
+    const sweep = Math.min(0.3, arc.duration ?? duration ?? (t > 0 && t < 1 ? t : heavy ? 0.16 : 0.1));
     const dir = Math.sign(to - from) || 1;
     this.trails.spawn({ x: p.x, z: p.z, from, to, radius: radius * 0.98, inner: radius * (heavy ? 0.38 : 0.5), y: heavy ? 0.85 : 1.05, sweep,
       hold: heavy ? 0.12 : 0.085, core, edge, intensity: I, tilt: dir * (heavy ? -0.5 : 0.3), tail: Math.abs(to - from) > 4 ? 0.45 : 0.7, follow: entity, seed: frand() * 10 });
@@ -238,20 +240,31 @@ export class FX {
     const p = pos || posOf(entity); if (!p) return; const big = entity?.kind === 'boss';
     this.dustPuff(p.x, p.z, big ? 5 : 2, { alpha: big ? 0.3 : 0.16, size: big ? 0.5 : 0.16, speed: big ? 1.2 : 0.45, life: big ? 0.8 : 0.45 });
   }
-  projectileSpawn({ proj } = {}) {
-    if (!proj?.visual || !proj.pos) return;
-    const it = this.projectiles.spawn(proj, proj.visual);
-    const v = it.vis; this.flash(proj.pos.x, proj.pos.y + it.y, proj.pos.z, v.size * 1.6, 0.07, v.color, v.core, 4, 2.5);
+  /** Called by GameWorld.spawnProjectile: return an (empty) holder so the world skips its stand-in mesh; we draw the
+   *  projectile ourselves from the `projectile:spawn` event. Wave/beam kinds fall back to the world's own mesh. */
+  createProjectileVisual(p) { if (p?.kind === 'wave' || p?.width > 0) return null; const g = new THREE.Group(); g.name = 'fx.projectileHolder'; return g; }
+  _visualFor(proj) {
+    if (proj.visual) return proj.visual;
+    if (proj.kind === 'wave' || proj.width > 0) return null;
+    const el = proj.element || proj.hit?.element || 'physical'; const enemy = proj.team === 'enemy';
+    if (el === 'ember') return enemy ? 'ember_orb' : 'ember_bolt'; if (el === 'void') return 'void_orb';
+    return enemy ? 'ember_orb' : 'arc_bolt';
   }
-  projectileImpact({ proj, point } = {}) {
+  projectileSpawn({ proj } = {}) {
+    if (!proj) return; const visual = this._visualFor(proj); if (!visual) return;
+    const it = this.projectiles.spawn(proj, visual); const p = projPos(proj);
+    const v = it.vis; this.flash(p.x, p.y + it.y, p.z, v.size * 1.6, 0.07, v.color, v.core, 4, 1.8);
+  }
+  projectileImpact({ proj, point, x, z } = {}) {
     if (!proj) return;
-    const it = this.projectiles.items.find((x) => x.proj === proj); const vis = it?.vis;
+    const it = this.projectiles.items.find((q) => q.proj === proj); const vis = it?.vis;
     this.projectiles.end(proj);
-    const p = point || proj.pos; if (!p || !vis) return; const y = p.y > 0.2 ? p.y : 1.0;
-    const big = (proj.aoe || proj.radius || 0) > 1 || proj.explode;
-    this.flash(p.x, y, p.z, big ? 1.8 : 0.8, big ? 0.14 : 0.08, vis.color, vis.core, 4, 3);
-    this.sparks(p.x, y, p.z, -(proj.vel?.x ?? 0), -(proj.vel?.z ?? 1), big ? 18 : 8, vis.particle, { speed: big ? 9 : 6, spread: big ? 3.1 : 1.2, life: 0.3 });
-    if (big) { this.ring(p.x, p.z, proj.aoe || 2, 0.35, vis.color, vis.core, 2.2, 0.9); this.light(p.x, 1, p.z, vis.color, 7, 0.3); this.embers(p.x, 0.2, p.z, 12, vis.particle, { radius: 0.8, height: 0.6, life: 0.7 }); }
+    const pp = point || projPos(proj); if (!pp || !vis) return; const px = x ?? pp.x, pz = z ?? pp.z; const y = pp.y > 0.2 ? pp.y : 1.0;
+    const big = (proj.aoe || 0) > 1 || proj.explode || (proj.radius || 0) > 0.7;
+    const vx = proj.vel?.x ?? proj.dirX ?? 0, vz = proj.vel?.z ?? proj.dirZ ?? 1;
+    this.flash(px, y, pz, big ? 1.6 : 0.75, big ? 0.13 : 0.08, vis.color, vis.core, 4, 2);
+    this.sparks(px, y, pz, -vx, -vz, big ? 16 : 8, vis.particle, { speed: big ? 9 : 6, spread: big ? 3.1 : 1.2, life: 0.3 });
+    if (big) { this.ring(px, pz, proj.aoe || 2, 0.35, vis.color, vis.core, 1.6, 0.85); this.light(px, 1, pz, vis.color, 6, 0.3); this.embers(px, 0.2, pz, 12, vis.particle, { radius: 0.8, height: 0.6, life: 0.7 }); }
   }
   statusApply({ target, id, duration } = {}) {
     if (!target || !id) return; const key = String(id).toLowerCase();
@@ -331,5 +344,6 @@ export default function install(ctx) {
   if (ctx.events) fx.subscribe(ctx.events);
   const sc = ctx.scenes?.current?.scene; if (sc) fx.attachToScene(sc);
   if (typeof window !== 'undefined' && window.__game) window.__game.fx = fx;
+  import('../game/weapons/defs.js').then((m) => { for (const [id, w] of Object.entries(m.WEAPONS || {})) if (w?.element) WEAPON_ELEMENT[id] = w.element; if (m.SIDEARM?.id) WEAPON_ELEMENT[m.SIDEARM.id] = m.SIDEARM.element; }).catch(() => {});
   return fx;
 }

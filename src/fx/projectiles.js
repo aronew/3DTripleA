@@ -25,6 +25,9 @@ void main(){ float head = 1.0 - vA; float w = 1.0 - abs(vS);
 }`;
 
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _s = new THREE.Vector3(), _cam = new THREE.Vector3();
+const _pp = { x: 0, y: 0, z: 0 };
+/** Projectile position: enemy system uses proj.pos (Vector3), GameWorld uses proj.x/y/z. */
+export function projPos(pr) { if (pr.pos) return pr.pos; _pp.x = pr.x ?? 0; _pp.y = pr.y ?? 1; _pp.z = pr.z ?? 0; return _pp; }
 
 export class Projectiles {
   constructor(cards, count = 24) {
@@ -45,7 +48,7 @@ export class Projectiles {
     let it = this.items.find((x) => !x.proj && x.dying <= 0) || this.items.find((x) => x.dying > 0) || this.items[0];
     const vis = typeof visual === 'string' ? (PROJ_VISUALS[visual] || PROJ_VISUALS.ember_orb) : { ...PROJ_VISUALS.ember_orb, ...visual };
     it.proj = proj; it.vis = vis; it.dying = 0; it.count = 0; it.emitT = 0;
-    const p = proj.pos; it.y = p.y > 0.2 ? 0 : (vis.height ?? 1.0);
+    const p = projPos(proj); it.y = p.y > 0.2 ? 0 : (vis.height ?? 1.0);
     it.u.uColor.value.set(vis.color); it.u.uCore.value.set(vis.core); it.u.uI.value = vis.intensity * 0.6; it.u.uFade.value = 1;
     const orb = this.cards.orb.spawn(p.x, p.y + it.y, p.z, 1, vis.size, vis.size); orb.loop = true;
     orb.u.uColor.value.set(vis.color); orb.u.uColor2.value.set(vis.core); orb.u.uIntensity.value = vis.intensity; orb.u.uSeed.value = frand();
@@ -64,7 +67,7 @@ export class Projectiles {
         const pr = it.proj;
         if (pr.alive === false || pr.dead) { this._end(it); }
         else {
-          const p = pr.pos;
+          const p = projPos(pr);
           // shift history (N small, fixed)
           for (let k = N - 1; k > 0; k--) { h[k * 3] = h[(k - 1) * 3]; h[k * 3 + 1] = h[(k - 1) * 3 + 1]; h[k * 3 + 2] = h[(k - 1) * 3 + 2]; }
           h[0] = p.x; h[1] = p.y + it.y; h[2] = p.z;

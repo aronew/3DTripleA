@@ -47,3 +47,25 @@ describe('hunter rig', () => {
     expect(minY).toBeGreaterThan(0.06);
   });
 });
+
+describe('enemy + boss rigs', () => {
+  const types = [...C.ENEMY_TYPES.map((t) => [t, false]), ['anvil_sovereign', true]];
+  for (const [type, boss] of types) {
+    it(`${type}: builds in budget, samples all clips, no NaN, feet above floor`, () => {
+      const r = boss ? C.createBossModel(type) : C.createEnemyModel(type);
+      console.log('[tris]', type, Math.round(r.tris), 'clips', r.clips.join(','));
+      expect(r.tris).toBeLessThan(boss ? 25000 : 6000);
+      for (const s of ['hand_r', 'hand_l', 'back', 'head', 'chest']) expect(r.sockets[s]).toBeTruthy();
+      let minY = 9;
+      for (let i = 0; i < 120; i++) { r.root.position.z += 3 / 60; r.update(1 / 60, { speed: 3, moveLocal: { x: 0, z: 1 } }); }
+      for (const c of r.clips) for (let t = 0; t <= 1.0001; t += 0.1) {
+        r.update(1 / 60, { speed: 0, action: { name: c, t, phase: t < 0.5 ? 'windup' : t < 0.7 ? 'active' : 'recover' }, hitReact: { dirLocal: { x: 0, z: 1 }, strength: 1, t } });
+        if (r.bones.foot_l) for (const s of ['l', 'r']) { r.bones['foot_' + s].getWorldPosition(v); minY = Math.min(minY, v.y); }
+      }
+      r.update(1 / 60, { stagger: true }); for (let t = 0; t <= 1; t += 0.1) r.update(1 / 60, { dead: true, deathT: t });
+      expect(finite(r)).toBe(true);
+      if (r.bones.foot_l) expect(minY).toBeGreaterThan(0.05);
+      r.dispose();
+    });
+  }
+});

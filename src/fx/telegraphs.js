@@ -61,7 +61,7 @@ void main(){
   rgb = mix(rgb, oc, outline); a = max(a, outline * 0.95);
   rgb = mix(rgb, vec3(0.0), border); a = max(a, border * 0.75);
   // release flash at the end of the windup
-  rgb += uColB * uFlash * 2.5 * inside; a = max(a, uFlash * 0.75 * inside);
+  rgb = mix(rgb, uColB * 1.8, uFlash * 0.6 * inside); a = max(a, uFlash * 0.6 * inside);
   a *= uFade;
   if (a < 0.003) discard;
   gl_FragColor = vec4(rgb, a);

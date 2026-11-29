@@ -81,7 +81,7 @@ function buildHunter(sb, skel) {
     for (let i = 0; i < p.count; i++) {
       let x = p.getX(i), yy = p.getY(i), z = p.getZ(i);
       // pointed peak (top-back), brim forward, flare at the bottom into the mantle
-      const peak = sm(0.35, 1, yy) * sm(0.4, -0.6, z); yy += peak * 0.38; z -= peak * 0.25;
+      const peak = sm(0.35, 1, yy) * sm(0.4, -0.6, z); yy += peak * 0.5; z -= peak * 0.4;
       if (yy < -0.2) { const f = sm(-0.2, -0.9, yy); x *= 1 + f * 0.55; z *= 1 + f * 0.35; }
       z += sm(0.2, 0.9, z) * 0.12 * sm(-0.6, 0.4, yy);
       p.setXYZ(i, x * 0.148, yy * 0.165, z * 0.16);
@@ -166,7 +166,7 @@ const STANCE = {
   clav_r: [0, 0, 0], clav_l: [0, 0, 0],
   upperarm_l: [-20, 0, 12], forearm_l: [-40, 0, 0], hand_l: [0, 0, 0], upperarm_r: [-10, 0, -10], forearm_r: [-30, 0, 0], hand_r: [0, 0, 0],
   pelvis: [0, -0.06, 0], fl: [0.15, 0, 0.12], fr: [-0.14, 0, -0.1],
-  w: [-38, 0.3, 0.98, 42, 58, 20], lh: 1, ww: 1, aux: [0, 0, 0, 0],
+  w: [-20, 0.32, 0.95, 42, 50, 20], lh: 1, ww: 1, aux: [0, 0, 0, 0],
 };
 const RUN = { hips: [0, 0, 0], spine: [8, 0, 0], chest: [6, 0, 0], neck: [-6, 0, 0], head: [-6, 0, 0], upperarm_l: [0, 0, 10], forearm_l: [-30, 0, 0], pelvis: [0, -0.07, 0], w: [-86, 0.3, 0.92, 86, -62, 0], lh: 0 };
 
@@ -344,7 +344,7 @@ export function createHunter(opts = {}) {
     extraClipNames: ['turn', 'start', 'stop', 'strafe'],
     gait: { lift: 0.15, stanceW: 0.12, maxContact: 1.0, cycle: [1.15, 0.66], bob: 0.035 },
     armSwing: 0.6,
-    weapon: { gripOffset: 0.085, lhGrip: -0.42 },
+    weapon: { gripOffset: 0.085, lhGrip: 0.34 },
     sockets: {
       hand_r: { bone: 'hand_r', pos: [0, -0.085, 0], rot: [90, 0, 0] },
       hand_l: { bone: 'hand_l', pos: [0, -0.085, 0], rot: [90, 0, 0] },
@@ -382,6 +382,10 @@ export function createHunter(opts = {}) {
 
 // Legs vs. tabard/cloak: push the front tabard ahead of the knees, the back drape behind the heels.
 function constrainCloth(rig) {
+  const F = rig.final, bi = rig.layout.bi;
+  const pitch = F[bi.hips] + F[bi.spine] + F[bi.chest], roll = F[bi.hips + 2] + F[bi.spine + 2] + F[bi.chest + 2];
+  for (const n of ['cloakB', 'cloakL', 'cloakR']) { const c = rig.chainByName[n]; c.biasX = -pitch * 0.85; c.biasZ = -roll * 0.7; }
+  for (const n of ['tabF', 'tabB', 'sash']) { const c = rig.chainByName[n]; c.biasX = -F[bi.hips] * 0.9; c.biasZ = -F[bi.hips + 2] * 0.8; }
   const kz = Math.max(rig.kneeL.z, rig.kneeR.z), kzb = Math.min(rig.kneeL.z, rig.kneeR.z, rig.footLocal[0].z, rig.footLocal[1].z);
   const hipsPitch = rig.final[rig.layout.bi.hips];
   const tf = rig.chainByName.tabF; if (tf) { const need = Math.atan2(Math.max(0, kz + 0.1 - 0.15), 0.4) + Math.max(0, hipsPitch); tf.minX[0] = -10; tf.maxX[0] = Math.min(10, -need * 0.9); }

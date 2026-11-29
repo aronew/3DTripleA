@@ -13,6 +13,7 @@ export class SpringChain {
     this.bones = bones; this.n = bones.length;
     this.cfg = Object.assign({ out: [0, -1], k: 90, c: 11, drag: 0.09, inertia: 0.05, flare: 0.04, flareTurn: 0.08, wind: 0.03, min: [-0.6, -0.9], max: [1.35, 0.9], curl: 0.35, phase: 0 }, cfg);
     this.ax = new Float32Array(this.n); this.az = new Float32Array(this.n); this.vx = new Float32Array(this.n); this.vz = new Float32Array(this.n);
+    this.biasX = 0; this.biasZ = 0; // parent tilt compensation (rad), set per frame so cloth keeps hanging down
     this.minX = new Float32Array(this.n).fill(-10); this.maxX = new Float32Array(this.n).fill(10); // external per-frame constraints
   }
   reset() { this.ax.fill(0); this.az.fill(0); this.vx.fill(0); this.vz.fill(0); }
@@ -24,13 +25,13 @@ export class SpringChain {
     let dx = -inp.vx * c.drag + ox * fl, dz = -inp.vz * c.drag + oz * fl;
     dx += Math.sin(inp.time * 1.7 + c.phase) * c.wind; dz += Math.sin(inp.time * 1.3 + c.phase * 1.7) * c.wind * 0.6;
     dx += inp.extraX || 0; dz += inp.extraZ || 0;
-    const tX = -dz, tZ = dx;
+    const tX = -dz + this.biasX, tZ = dx + this.biasZ;
     const fX = inp.azl * c.inertia, fZ = -inp.axl * c.inertia; // accelerate forward => cloak swings back (+x)
     const steps = dt > 1 / 50 ? 2 : 1; const h = dt / steps;
     for (let s = 0; s < steps; s++) for (let i = 0; i < n; i++) {
       const share = (1 + c.curl * i) / (n * (1 + c.curl * (n - 1) / 2));
       const k = c.k * (1 - 0.18 * i), damp = c.c * (1 - 0.1 * i);
-      const ttx = Math.min(c.max[0], Math.max(c.min[0], tX)) * share, ttz = Math.min(c.max[1], Math.max(c.min[1], tZ)) * share;
+      const ttx = Math.min(c.max[0] + Math.max(0, this.biasX), Math.max(c.min[0] + Math.min(0, this.biasX), tX)) * share, ttz = Math.min(c.max[1], Math.max(c.min[1], tZ)) * share;
       this.vx[i] += (k * (ttx - this.ax[i]) - damp * this.vx[i] + fX * (1 + i * 0.5)) * h;
       this.vz[i] += (k * (ttz - this.az[i]) - damp * this.vz[i] + fZ * (1 + i * 0.5)) * h;
       this.ax[i] += this.vx[i] * h; this.az[i] += this.vz[i] * h;

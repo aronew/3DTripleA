@@ -16,15 +16,15 @@ export const PALETTE = {
 
 /** Material specs. tex = surface texture kind, uv = texture tiles per metre multiplier. */
 export const MAT_SPECS = {
-  cloth: { color: 0x34363d, rough: 0.92, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
+  cloth: { color: 0x4a4e58, rough: 0.92, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
   clothLight: { color: 0x55524c, rough: 0.9, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
-  crimson: { color: 0x8e1b2a, rough: 0.85, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
-  leather: { color: 0x3d2e24, rough: 0.6, metal: 0, tex: 'leather' },
-  leatherDark: { color: 0x241d19, rough: 0.65, metal: 0, tex: 'leather' },
-  bronze: { color: PALETTE.bronze, rough: 0.4, metal: 0.65, tex: 'metal' },
-  bronzeDark: { color: 0x6b5238, rough: 0.5, metal: 0.6, tex: 'metal' },
-  iron: { color: 0x4a4d54, rough: 0.48, metal: 0.6, tex: 'metal' },
-  ironDark: { color: 0x2b2d32, rough: 0.55, metal: 0.55, tex: 'metal' },
+  crimson: { color: 0xa81f31, rough: 0.85, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
+  leather: { color: 0x5e4635, rough: 0.6, metal: 0, tex: 'leather' },
+  leatherDark: { color: 0x3a2f28, rough: 0.65, metal: 0, tex: 'leather' },
+  bronze: { color: 0xc09058, rough: 0.38, metal: 0.45, tex: 'metal' },
+  bronzeDark: { color: 0x8a6a48, rough: 0.45, metal: 0.45, tex: 'metal' },
+  iron: { color: 0x5c6068, rough: 0.42, metal: 0.45, tex: 'metal' },
+  ironDark: { color: 0x3a3d44, rough: 0.5, metal: 0.4, tex: 'metal' },
   obsidian: { color: 0x1f2128, rough: 0.32, metal: 0.15, tex: 'stone' },
   stone: { color: 0x3a3a3e, rough: 0.85, metal: 0, tex: 'stone' },
   chitin: { color: 0x2a2224, rough: 0.45, metal: 0.1, tex: 'chitin' },
@@ -32,7 +32,7 @@ export const MAT_SPECS = {
   void: { color: 0x040406, rough: 1, metal: 0, rim: 0 },
   // emissives (colour = black base, emissive drives bloom)
   runeCyan: { color: 0x0a2a33, emissive: PALETTE.cyan, ei: 3.2, rough: 0.4, metal: 0, rune: true, rim: 0 },
-  glowCyan: { color: 0x000000, emissive: PALETTE.cyan, ei: 5, rough: 0.5, metal: 0, rim: 0 },
+  glowCyan: { color: 0x000000, emissive: PALETTE.cyan, ei: 3.2, rough: 0.5, metal: 0, rim: 0 },
   glowOrange: { color: 0x1a0800, emissive: PALETTE.orange, ei: 4, rough: 0.5, metal: 0, rim: 0 },
   glowCrimson: { color: 0x1a0204, emissive: PALETTE.crimson, ei: 4, rough: 0.5, metal: 0, rim: 0 },
   moltenEdge: { color: 0x2a0c00, emissive: 0xff8a2a, ei: 3.5, rough: 0.3, metal: 0.2, rim: 0 },
@@ -83,7 +83,7 @@ export function makeMaterial(spec, opts = {}) {
   const t = s.tex ? getSurfaceTextures(s.tex) : null;
   if (t) { m.map = t.map; m.roughnessMap = t.roughnessMap; m.normalMap = t.normalMap; m.normalScale.set(0.8, 0.8); }
   if (s.rune) { const r = getRuneTexture(); if (r) m.emissiveMap = r; }
-  applyCharacterShading(m, { rim: s.rim ?? opts.rim ?? 0.35, rimColor: opts.rimColor ?? RIM_COOL, rimPow: opts.rimPow ?? 3.0 });
+  applyCharacterShading(m, { rim: s.rim ?? opts.rim ?? 0.22, rimColor: opts.rimColor ?? RIM_COOL, rimPow: opts.rimPow ?? 3.0 });
   m.name = 'char_' + (typeof spec === 'string' ? spec : 'custom');
   return m;
 }

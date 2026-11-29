@@ -57,7 +57,7 @@ export class CameraRig {
     this.occluders = [];
     for (const o of list || []) {
       o.updateWorldMatrix?.(true, true);
-      const box = new THREE.Box3().setFromObject(o);
+      const box = new THREE.Box3().setFromObject(o).expandByScalar(0.25);
       const mats = [];
       o.traverse((m) => { if (m.isMesh && m.material) for (const mat of (Array.isArray(m.material) ? m.material : [m.material])) mats.push({ mesh: m, mat }); });
       this.occluders.push({ obj: o, box, mats, alpha: 1, want: 1, cloned: false });
@@ -105,7 +105,11 @@ export class CameraRig {
     }
     // kick spring (critically damped, ω=22)
     const kw = 22;
-    for (const k of ['x', 'z']) { const a = -kw * kw * this.kick[k] - 2 * kw * this.kickVel[k]; this.kickVel[k] += a * dt; this.kick[k] += this.kickVel[k] * dt; }
+    // implicit integration → unconditionally stable even at large frame times
+    this.kick.x = springStep(this.kick.x, this.kickVel.x, 0, kw, dt, this.kickVel, 'x');
+    this.kick.z = springStep(this.kick.z, this.kickVel.z, 0, kw, dt, this.kickVel, 'z');
+    const km = Math.hypot(this.kick.x, this.kick.z); if (km > 0.6) { this.kick.x *= 0.6 / km; this.kick.z *= 0.6 / km; }
+    if (!Number.isFinite(this.focus.x + this.focus.z + this.kick.x + this.kick.z + this.curDistance)) { this.kick.set(0, 0, 0); this.kickVel.set(0, 0, 0); if (this.target) { this._goal(this.target); this.focus.copy(this.goal); } this.curDistance = this.distance; this._vel.x = this._vel.z = this._vel.d = 0; }
     this.trauma = Math.max(0, this.trauma - this.traumaDecay * dt);
     this._apply(dt);
     if (chars && this.occluders.length) this._updateOccluders(dt, chars);
@@ -130,13 +134,17 @@ export class CameraRig {
     for (const oc of this.occluders) oc.want = 1;
     for (let i = 0; i < chars.length && i < 12; i++) {
       const e = chars[i]; if (!e || e.alive === false) continue;
-      const tgt = this._tmp.set(e.pos.x, 1.0, e.pos.z);
-      const dir = this._tmp2.subVectors(tgt, cam); const len = dir.length(); dir.divideScalar(len);
-      this._ray.set(cam, dir);
-      for (const oc of this.occluders) {
-        if (oc.want < 1 && i > 0) continue;
-        const hitP = this._ray.intersectBox(oc.box, this._hitTmp);
-        if (hitP && hitP.distanceTo(cam) < len - 0.6) oc.want = i === 0 ? 0.22 : Math.min(oc.want, 0.4);
+      // sample feet / chest / head (+ a little width) so partially covered characters also clear the view
+      for (let k = 0; k < 4; k++) {
+        const side = k === 3 ? 0.45 : 0, y = k === 0 ? 0.3 : k === 1 ? 1.0 : 1.8;
+        const tgt = this._tmp.set(e.pos.x + side, y, e.pos.z);
+        const dir = this._tmp2.subVectors(tgt, cam); const len = dir.length(); dir.divideScalar(len);
+        this._ray.set(cam, dir);
+        for (const oc of this.occluders) {
+          if (oc.want < 1 && i > 0) continue;
+          const hitP = this._ray.intersectBox(oc.box, this._hitTmp);
+          if (hitP && hitP.distanceTo(cam) < len - 0.5) oc.want = i === 0 ? 0.22 : Math.min(oc.want, 0.4);
+        }
       }
     }
     const k = Math.min(1, dt * 10);
@@ -144,7 +152,7 @@ export class CameraRig {
       const prev = oc.alpha; oc.alpha += (oc.want - oc.alpha) * k; if (Math.abs(oc.alpha - oc.want) < 0.01) oc.alpha = oc.want;
       if (oc.alpha < 0.999 && !oc.cloned) this._cloneMats(oc);
       if (oc.cloned) {
-        for (const e of oc.mats) { e.mat.opacity = oc.alpha * (e.baseOpacity ?? 1); e.mat.depthWrite = oc.alpha > 0.95; }
+        for (const e of oc.mats) { if (e.hide) { e.mesh.visible = oc.alpha > 0.6; continue; } e.mat.opacity = oc.alpha * (e.baseOpacity ?? 1); e.mat.depthWrite = oc.alpha > 0.95; }
         if (oc.alpha >= 0.999 && prev < 0.999) this._restore(oc);
       }
     }
@@ -152,7 +160,12 @@ export class CameraRig {
   _cloneMats(oc) {
     // clone per occluder so shared environment materials are never mutated
     for (const e of oc.mats) {
-      const m = e.mat.clone(); m.transparent = true; e.baseOpacity = e.mat.opacity ?? 1;
+      // additive / custom-shader parts (flames, glows) can't be faded by opacity → hidden while strongly faded
+      if (e.mat.blending === THREE.AdditiveBlending || e.mat.isShaderMaterial) { e.hide = true; continue; }
+      // Material.copy JSON-clones userData (env materials keep textures there) → share it by reference instead
+      const ud = e.mat.userData; e.mat.userData = {}; const m = e.mat.clone(); e.mat.userData = ud; m.userData = ud;
+      if (e.mat.onBeforeCompile) { m.onBeforeCompile = e.mat.onBeforeCompile; m.customProgramCacheKey = e.mat.customProgramCacheKey; }
+      m.transparent = true; e.baseOpacity = e.mat.opacity ?? 1;
       e.orig = e.mat; if (e.mesh.userData._occOrig === undefined) e.mesh.userData._occOrig = e.mesh.material;
       if (Array.isArray(e.mesh.material)) { const arr = e.mesh.material.slice(); arr[arr.indexOf(e.mat)] = m; e.mesh.material = arr; } else e.mesh.material = m;
       e.mat = m;
@@ -160,6 +173,7 @@ export class CameraRig {
     oc.cloned = true;
   }
   _restore(oc) {
+    for (const e of oc.mats) if (e.hide) e.mesh.visible = true;
     for (const e of oc.mats) if (e.orig) {
       if (e.mesh.userData._occOrig !== undefined) { e.mesh.material = e.mesh.userData._occOrig; delete e.mesh.userData._occOrig; }
       e.mat.dispose(); e.mat = e.orig; e.orig = null;

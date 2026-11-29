@@ -150,7 +150,7 @@ export function pillar(theme, rng, opts = {}) {
       put(g, lathe([[0.0, 0], [0.6, 0], [0.6, 0.04]], 8), M.glow, 0, y + 0.34, 0, 0, { cast: false });
       const f = put(g, fireGeo(), M.fire, 0, y + 0.36, 0, rng.range(0, PI), { cast: false, receive: false, s: [1.1, 1.5, 1.1] });
       f.renderOrder = 2;
-      lightMarker(g, 0, y + 1.1, 0, { color: theme.fire?.outer || theme.palette.glow, intensity: 9, distance: 11, priority: 3 });
+      lightMarker(g, 0, y + 2.4, 0, { color: theme.fire?.outer || theme.palette.glow, intensity: 7, distance: 11, priority: 3 });
     }
   } else {
     // jagged break + fallen drums

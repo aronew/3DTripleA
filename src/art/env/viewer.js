@@ -10,9 +10,8 @@ import { RNG } from '../../core/rng.js';
 import { THEMES, getTheme } from './themes.js';
 import { buildArena } from './arena.js';
 import { applyLighting } from './lighting.js';
-import { tickMaterials } from '../materials/index.js';
+import { tickMaterials, getThemeMaterials } from '../materials/index.js';
 import * as K from './kit.js';
-import { LANDMARKS } from './landmarks.js';
 import { createParticles } from './atmosphere.js';
 
 const q = new URLSearchParams(location.search);
@@ -63,9 +62,9 @@ function addDummies() {
 }
 
 function buildKitShowcase() {
-  const M = []; const r = rng;
+  const r = rng;
   // floor
-  const cells = []; for (let x = -15; x <= 15; x += 2) for (let z = -11; z <= 9; z += 2) cells.push({ x, z, variant: (x + z) % 6 === 0 ? 'cracked' : (Math.abs(x) > 12 ? 'alt' : 'plain') });
+  const cells = []; for (let x = -15; x <= 15; x += 2) for (let z = -11; z <= 9; z += 2) if (!(x >= 8 && z >= 5)) cells.push({ x, z, variant: (x + z) % 6 === 0 ? 'cracked' : (Math.abs(x) > 12 ? 'alt' : 'plain') });
   scene.add(K.floorField(theme, r, { cells }));
   const items = [
     // back row: tall architecture
@@ -78,14 +77,11 @@ function buildKitShowcase() {
     [K.brazier(theme, r, {}), -12, 3], [K.consoleProp(theme, r, {}), -9, 3], [K.rubble(theme, r, {}), -6, 3], [K.emberConduit(theme, r, { length: 4 }), -1.5, 3],
     [K.banner(theme, r, { top: 4, height: 2.8 }), 3, 2], [K.chain(theme, r, { length: 3, top: 4 }), 5, 3], [K.floorTile(theme, r, { variant: 'carved' }), 8, 3],
   ];
-  for (const [o, x, z] of items) { o.position.set(x, 0, z); scene.add(o); M.push(o); }
+  for (const [o, x, z] of items) { o.position.set(x, 0, z); scene.add(o); }
   // pit edge + molten channel demo
-  const Mt = []; void Mt;
-  for (let x = 9; x <= 15; x += 2) { const e = K.pitEdge(theme, r, {}); e.position.set(x, 0, 7.0); e.rotation.y = 0; scene.add(e); }
-  const mats = scene.children.find((c) => c.name === 'floorField'); void mats;
-  const lava = new THREE.Mesh(new THREE.PlaneGeometry(8, 2.4).rotateX(-Math.PI / 2), (K.brazier && null) || undefined); void lava;
+  for (let x = 9; x <= 15; x += 2) { const e = K.pitEdge(theme, r, {}); e.position.set(x, 0, 4.0); e.rotation.y = Math.PI; scene.add(e); }
+  const lava = new THREE.Mesh(new THREE.PlaneGeometry(8, 6).rotateX(-Math.PI / 2), getThemeMaterials(theme).hazard); lava.position.set(12, -1.0, 7); scene.add(lava);
   scene.add(createParticles(theme, r, { bounds: { minX: -16, maxX: 16, minZ: -12, maxZ: 10 }, floorY: 0, count: 200 }));
-  void LANDMARKS;
 }
 
 // loop

@@ -114,17 +114,20 @@ export class LabScene {
   // ----------------------------------------------------------------- loop
   fixedUpdate(dt) {
     this.world.fixedUpdate(dt);
+    // deterministic captures (?manual=1 / __game.step(n)) render once per n steps → advance the camera per step
+    if (this.ctx.engine.manualStep) { this._camStepped = true; this.cameraRig.update(dt, this._charList()); }
     if (this._respawnT > 0) { this._respawnT -= dt; if (this._respawnT <= 0) this.player.reset(this.spawnPoint.x, this.spawnPoint.z); }
   }
   update(realDt) {
     this.world.update(realDt);
     const boss = this.world.enemies.find((e) => e.kind === 'boss' && e.alive); this.cameraRig.setFraming(boss || null);
-    this._chars ??= []; this._chars.length = 0; this._chars.push(this.player); for (const e of this.world.enemies) if (e.alive && this._chars.length < 10) this._chars.push(e);
-    this.cameraRig.update(realDt, this._chars);
+    if (!this._camStepped) this.cameraRig.update(realDt, this._charList()); else this.cameraRig.update(0, this._charList());
+    this._camStepped = false;
     this.arena?.update?.(realDt);
     if (this.lighting) { this.lighting.updateShadowFollow?.(this.player.pos); this.lighting.update?.(realDt); }
     this._panelTick(realDt);
   }
+  _charList() { const c = this._chars || (this._chars = []); c.length = 0; c.push(this.player); for (const e of this.world.enemies) if (e.alive && c.length < 10) c.push(e); return c; }
   hitstopUpdate(realDt) { this.world.hitstopUpdate(realDt); }
 
   exit() {

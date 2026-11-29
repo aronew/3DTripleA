@@ -126,6 +126,8 @@ export class DungeonScene {
   hitstopUpdate(realDt) { this.world?.hitstopUpdate?.(realDt); }
   update(realDt) {
     if (!this.world) return;
+    realDt = Math.min(0.1, Math.max(0, realDt || 0)); // rAF timestamps can precede the engine's start stamp → negative dt
+    const fl = this.ctx.gfx?.flash; if (fl && fl.a > 1) fl.a = 0; // guard: a negative engine dt inflates the flash alpha (reported to lead)
     this.world.update(realDt);
     const p = this.player;
     this.camRig.update(realDt, p.pos.x, p.pos.z);

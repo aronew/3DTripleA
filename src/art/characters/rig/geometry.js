@@ -181,3 +181,10 @@ export function buildStatic(partsByMat, matFn) {
   }
   grp.userData.tris = tris; return grp;
 }
+
+/** Tapered limb from point a to point b (bind space), radii r0 at a, r1 at b. */
+export function segment(a, b, r0, r1, opts = {}) {
+  const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b); const d = Bv.clone().sub(A); const len = d.length();
+  const g = limb(len, r0, r1, opts);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize())); g.translate(A.x, A.y, A.z); return g;
+}

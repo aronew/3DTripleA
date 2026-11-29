@@ -35,7 +35,7 @@ function genHeight(kind, rng) {
     const u = x / SIZE, v = y / SIZE; let val = 0;
     if (kind === 'cloth') {
       // twill weave: 32 threads/tile (~3 mm threads at 1 m tile would be too fine; use 48 threads)
-      const T = 48, tu = u * T, tv = v * T; const iu = Math.floor(tu), iv = Math.floor(tv);
+      const T = 110, tu = u * T, tv = v * T; const iu = Math.floor(tu), iv = Math.floor(tv);
       const over = ((iu + iv) % 4) < 2; // twill diagonal
       const fu = tu - iu, fv = tv - iv;
       const thread = over ? Math.sin(Math.PI * fv) * 0.6 + 0.4 * Math.sin(Math.PI * fu) : Math.sin(Math.PI * fu) * 0.6 + 0.4 * Math.sin(Math.PI * fv);
@@ -77,7 +77,7 @@ function tex(canvas, srgb) {
 
 const PARAMS = {
   // albedo variation amplitude, roughness base/var, normal strength
-  cloth: { alb: 0.28, rough: 0.9, rv: 0.12, ns: 2.2 },
+  cloth: { alb: 0.16, rough: 0.9, rv: 0.08, ns: 0.9 },
   leather: { alb: 0.3, rough: 0.62, rv: 0.25, ns: 2.6 },
   metal: { alb: 0.32, rough: 0.42, rv: 0.3, ns: 1.6 },
   stone: { alb: 0.45, rough: 0.8, rv: 0.15, ns: 3.0 },

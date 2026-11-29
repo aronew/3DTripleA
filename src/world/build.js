@@ -53,7 +53,7 @@ export class LightPool {
     if (out.length > n) out.length = n; return out;
   }
   update(dt, x, z, time = 0) {
-    this._t += dt;
+    dt = Math.max(0, dt); this._t += dt;
     if (this._t > 0.2) { // reassign 5×/s
       this._t = 0; const sel = LightPool.nearest(this.anchors, x, z, this.size, 28, this._order);
       const assigned = new Set(sel); const free = [];
@@ -66,7 +66,7 @@ export class LightPool {
     }
     for (const l of this.lights) {
       const tgt = l.userData.target * (l.userData.flicker ? 0.9 + 0.1 * Math.sin(time * 13 + l.position.x * 3.1) * Math.sin(time * 7.3 + l.position.z) : 1);
-      l.intensity += (tgt - l.intensity) * Math.min(1, dt * 6);
+      l.intensity = Math.max(0, l.intensity + (tgt - l.intensity) * Math.min(1, dt * 6));
       if (l.userData.target === 0 && l.intensity < 0.05) { l.intensity = 0; l.userData.anchor = null; }
       l.visible = true; // keep light count constant
     }

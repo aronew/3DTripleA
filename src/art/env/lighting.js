@@ -72,7 +72,7 @@ export function applyLighting(scene, theme, opts = {}) {
   const chosen = selectPracticals(markers, opts.maxPracticals ?? MAX_PRACTICALS);
   const pk = Lt.practical?.intensity ?? 1;
   const lights = chosen.map((m, i) => {
-    const s = m.spec; const l = new THREE.PointLight(new THREE.Color(s.color), s.intensity * pk * 4, s.distance, s.decay ?? 1.6);
+    const s = m.spec; const l = new THREE.PointLight(new THREE.Color(s.color), s.intensity * pk * 2.4, s.distance, s.decay ?? 1.6);
     l.castShadow = false; l.position.copy(m.pos); l.userData.base = l.intensity; l.userData.flicker = s.flicker !== false; l.userData.phase = i * 1.37 + m.pos.x * 0.3;
     group.add(l); return l;
   });

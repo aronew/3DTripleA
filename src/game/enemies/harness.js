@@ -39,7 +39,7 @@ export function createHarness({ map = openArena(), cellSize = 1, seed = 1, playe
     spawn: (type, x, z, opts) => sys.spawn(type, x, z, { aggro: true, initialCooldown: 0, ...opts }),
     step() { player.script?.(sys.time, player); world.fixedUpdate(DT); sys.fixedUpdate(DT); },
     run(n, until) { for (let i = 0; i < n; i++) { h.step(); if (until && until()) return i + 1; } return n; },
-    hitsOnPlayer: () => log.filter((l) => l.type === 'hit' && l.p.target === player && !l.p.result?.evaded),
+    hitsOnPlayer: () => log.filter((l) => l.type === 'hit' && l.p.target === player && !l.p.result?.evaded && !(l.p.hit?.tags || []).includes('dot')),
   };
   return h;
 }
