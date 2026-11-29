@@ -1,0 +1,431 @@
+// Player controller (the Warden). Owner: A.
+// The Player object IS the player entity (Entity contract) and is driven by GameWorld.fixedUpdate.
+// States: move · attack · charge · dash · heal · hurt · dead.
+// Timing model: every action advances in whole sim frames (60 Hz). Presses are drained from ctx.input at the
+// start of each fixed tick, stamped with sim time and kept in a 150 ms buffer; cancel rules below decide
+// when a buffered action may interrupt the current one.
+import * as THREE from 'three';
+import { createEntity } from '../combat/entity.js';
+import { applyHit, moveMult } from '../combat/damage.js';
+import { InputBuffer } from './inputBuffer.js';
+import { aimAssist } from './aimAssist.js';
+import { createFallbackRig } from './fallbackRig.js';
+import { WEAPONS, SIDEARM, DEFAULT_LOADOUT, attackFrames, firstLight } from '../weapons/defs.js';
+import { createWeaponModel, disposeObject } from '../weapons/models.js';
+
+export const PLAYER_TUNING = {
+  maxSpeed: 7.0, accelTime: 0.08, decelTime: 0.06, turnRate: 26, // rad/s while running
+  buffer: 0.15, aimFacingHold: 0.5,
+  dash: { duration: 0.22, distance: 5.5, iStart: 0.04, iEnd: 0.18, charges: 2, recharge: 0.35, attackCancelFrom: 0.7, profile: 1.6 },
+  hurtInvuln: 0.5, hurtStun: 0.26, staggerStun: 0.55, hurtDashCancel: 0.12,
+  flask: { charges: 3, heal: 40, duration: 0.8, applyAt: 0.42, moveMul: 0.35 },
+  comboLingerFrames: 8, footstepStride: 1.15,
+  hp: 100, maxPoise: 30, radius: 0.4,
+};
+const BUFFERED = new Set(['attack', 'heavy', 'special', 'ranged', 'dash', 'heal', 'swap', 'interact']);
+const TAU = Math.PI * 2;
+const wrap = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
+const smooth = (u) => u * u * (3 - 2 * u);
+
+export class Player {
+  /** @param {object} ctx @param {import('../world.js').GameWorld} world @param {{x?,z?,rig?,loadout?:string[]}} o */
+  constructor(ctx, world, o = {}) {
+    const T = PLAYER_TUNING;
+    Object.assign(this, createEntity({ kind: 'player', team: 'player', type: 'warden', x: o.x || 0, z: o.z || 0, radius: T.radius, hp: T.hp, maxPoise: T.maxPoise, mass: 1 }));
+    this.takeHit = this._takeHit; // override base
+    this.ctx = ctx; this.world = world; this.input = ctx.input; this.events = ctx.events; this.height = 1.8;
+    this.T = T; this.buffer = new InputBuffer(T.buffer);
+    this.state = 'move'; this.stateT = 0;
+    this.moveVel = new THREE.Vector3(); this.moveIn = { x: 0, z: 0 };
+    this.aimDir = { x: 0, z: 1 }; this.aimSource = 'facing'; this.aimHoldT = 0; this._aimPt = new THREE.Vector3();
+    this.loadout = (o.loadout || DEFAULT_LOADOUT).filter((id) => WEAPONS[id]); this.weaponIndex = 0;
+    this.atk = null; this.comboNext = null; this.comboLinger = 0;
+    this.charge = null; this.dash = null; this.heal = null; this.hurt = null;
+    this.dashCharges = T.dash.charges; this.dashRecharge = 0;
+    this.flasks = T.flask.charges; this.ammo = SIDEARM.ammo.max; this.ammoT = 0;
+    this.specialCd = {}; this.invulnT = 0; this.deathT = 0; this.stride = 0;
+    this.latency = []; this._pressFrame = {}; // [{action, pressFrame, startFrame}] for measurement
+    this.extraVel = new THREE.Vector3();
+    this._prevFacing = this.facing; this.turnRateObserved = 0;
+    this._rigState = { speed: 0, maxSpeed: T.maxSpeed, moveLocal: { x: 0, z: 0 }, turnRate: 0, grounded: true, action: null, hitReact: null, stagger: false, dead: false, deathT: 0, dash: null, aimLocal: { x: 0, z: 1 }, weapon: null };
+    this._action = { name: '', t: 0, phase: 'windup', swing: null, bounds: [0.25, 0.5], weapon: '', kind: '', charge: 0, id: '' };
+    this._dashState = { t: 0 };
+    this.rig = o.rig || createFallbackRig({ name: 'hunterFallback' });
+    this.root = this.rig.root;
+    this.weaponModel = null; this._equipModel();
+  }
+
+  get weaponId() { return this.loadout[this.weaponIndex] || 'glaive'; }
+  get weapon() { return WEAPONS[this.weaponId]; }
+  /** HUD-friendly snapshot (UI owner may poll this). */
+  hud() { return { hp: this.hp, maxHp: this.maxHp, flasks: this.flasks, dashCharges: this.dashCharges, ammo: this.ammo, ammoMax: SIDEARM.ammo.max, weapon: this.weaponId, specialCd: this.specialCd[this.weaponId] || 0, specialMax: this.weapon.special.cooldown, state: this.state }; }
+
+  _equipModel() {
+    if (this.weaponModel) { (this.rig.detach ? this.rig.detach(this.weaponModel) : this.weaponModel.parent?.remove(this.weaponModel)); disposeObject(this.weaponModel); }
+    const m = createWeaponModel(this.weapon.model);
+    if (this.rig.setWeapon) this.rig.setWeapon(m, this.weaponId); else this.rig.attach?.(m, 'hand_r');
+    this.weaponModel = m;
+  }
+
+  // ───────────────────────────────────────────── input
+  _drainInput(world) {
+    const presses = this.input.consumePresses();
+    for (const p of presses) {
+      if (!BUFFERED.has(p.action)) { this.events?.emit('input:press', { action: p.action }); continue; }
+      this.buffer.push(p.action, world.time); this._pressFrame[p.action] = world.frame;
+    }
+    this.buffer.prune(world.time);
+    // movement (screen → world: x→+X, y→−Z, rotated by camera yaw)
+    const mv = this.input.moveVector(); const yaw = world.cameraRig?.yaw || 0;
+    const cx = Math.cos(yaw), sx = Math.sin(yaw);
+    this.moveIn.x = mv.x * cx - mv.y * sx * 0; this.moveIn.z = -mv.y * cx + mv.x * sx;
+    if (yaw === 0) { this.moveIn.x = mv.x; this.moveIn.z = -mv.y; }
+    this._computeAim(world);
+  }
+  _computeAim(world) {
+    const v = this.input.virtual; let x = 0, z = 0, src = null;
+    if (v?.aimPoint) { x = v.aimPoint[0] - this.pos.x; z = v.aimPoint[1] - this.pos.z; src = 'virtual'; }
+    else if (v?.aim) { x = v.aim[0]; z = -v.aim[1]; src = 'virtual'; }
+    else {
+      const st = this.input.stickAim?.();
+      if (st) { x = st.x; z = -st.y; src = 'stick'; }
+      else if (this.input.device === 'kbm' && this.input.mouse?.moved && world.cameraRig?.screenToGround) {
+        const p = world.cameraRig.screenToGround(this.input.mouse.ndcX, this.input.mouse.ndcY, this._aimPt);
+        if (p) { x = p.x - this.pos.x; z = p.z - this.pos.z; src = 'mouse'; }
+      }
+    }
+    let l = Math.hypot(x, z);
+    if (!src || l < 0.05) {
+      l = Math.hypot(this.moveIn.x, this.moveIn.z);
+      if (l > 0.2) { x = this.moveIn.x; z = this.moveIn.z; src = 'move'; } else { x = Math.sin(this.facing); z = Math.cos(this.facing); l = 1; src = 'facing'; }
+    }
+    this.aimDir.x = x / l; this.aimDir.z = z / l; this.aimSource = src;
+  }
+  /** Aim direction for starting an action, with soft aim-assist applied. Returns {x,z,target}. */
+  _assistedAim(kind) {
+    const s0 = this.ctx.settings?.get?.('aimAssist') ?? 0.5;
+    const srcMul = this.aimSource === 'mouse' ? 0.35 : this.aimSource === 'move' || this.aimSource === 'facing' ? 1.0 : 0.85;
+    const ranged = kind === 'ranged' || kind === 'special';
+    return aimAssist(this.pos, this.aimDir, this.world.enemies, { strength: s0 * srcMul, maxDist: ranged ? 15 : 5.5, minCone: ranged ? 0.06 : 0.15, maxCone: ranged ? 0.3 : 0.7 });
+  }
+  _consume(action) { return this.buffer.consume(action, this.world.time); }
+  _has(action) { return this.buffer.has(action, this.world.time); }
+  _noteStart(action) {
+    const pf = this._pressFrame[action];
+    if (pf !== undefined) { this.latency.push({ action, pressFrame: pf, startFrame: this.world.frame, frames: this.world.frame - pf }); if (this.latency.length > 64) this.latency.shift(); delete this._pressFrame[action]; }
+  }
+
+  // ───────────────────────────────────────────── simulation
+  fixedUpdate(dt, world) {
+    this.world = world;
+    this._drainInput(world);
+    this._timers(dt);
+    this.extraVel.set(0, 0, 0); this.ghost = false;
+    if (!this.alive) { this._setState('dead'); this.deathT += dt; this.moveVel.multiplyScalar(0.8); this.vel.copy(this.moveVel); return; }
+    this.stateT += dt;
+    switch (this.state) {
+      case 'move': this._tickMove(dt); break;
+      case 'attack': this._tickAttack(dt); break;
+      case 'charge': this._tickCharge(dt); break;
+      case 'dash': this._tickDash(dt); break;
+      case 'heal': this._tickHeal(dt); break;
+      case 'hurt': this._tickHurt(dt); break;
+      default: this._setState('move');
+    }
+    const d = this.T.dash;
+    this.invulnerable = this.invulnT > 0 || (this.state === 'dash' && this.dash && this.dash.t >= d.iStart - 1e-9 && this.dash.t < d.iEnd);
+    this.superArmor = this.state === 'attack' && !!this.atk?.def.superArmor && this.atk.f < this.atk.def.frames.windup + this.atk.def.frames.active;
+    this.vel.set(this.moveVel.x + this.extraVel.x, 0, this.moveVel.z + this.extraVel.z);
+    // observed turn rate for rig lean
+    this.turnRateObserved = wrap(this.facing - this._prevFacing) / dt; this._prevFacing = this.facing;
+  }
+  _timers(dt) {
+    if (this.invulnT > 0) this.invulnT -= dt;
+    if (this.aimHoldT > 0) this.aimHoldT -= dt;
+    if (this.comboLinger > 0) { this.comboLinger--; if (this.comboLinger === 0) this.comboNext = null; }
+    const d = this.T.dash;
+    if (this.dashCharges < d.charges && this.state !== 'dash') { this.dashRecharge -= dt; if (this.dashRecharge <= 0) { this.dashCharges++; this.dashRecharge = d.recharge; this.events?.emit('dash:recharge', { entity: this, charges: this.dashCharges }); } }
+    const am = SIDEARM.ammo;
+    if (this.ammo < am.max) { this.ammoT -= dt; if (this.ammoT <= 0) { this.ammo++; this.ammoT = am.regenInterval; } }
+    for (const k in this.specialCd) if (this.specialCd[k] > 0) this.specialCd[k] = Math.max(0, this.specialCd[k] - dt);
+  }
+  _setState(s) { if (this.state !== s) { this.state = s; this.stateT = 0; } }
+
+  _locomote(dt, mul = 1) {
+    const T = this.T, max = T.maxSpeed * mul * moveMult(this) * (this.weapon.moveSpeedMul ?? 1);
+    let tx = this.moveIn.x * max, tz = this.moveIn.z * max;
+    const has = tx * tx + tz * tz > 1e-6;
+    const rate = (T.maxSpeed / (has ? T.accelTime : T.decelTime)) * dt;
+    const dx = tx - this.moveVel.x, dz = tz - this.moveVel.z, dl = Math.hypot(dx, dz);
+    if (dl <= rate) { this.moveVel.x = tx; this.moveVel.z = tz; } else { this.moveVel.x += (dx / dl) * rate; this.moveVel.z += (dz / dl) * rate; }
+  }
+  _turnToward(x, z, rate, dt) {
+    if (x * x + z * z < 1e-8) return;
+    const target = Math.atan2(x, z), diff = wrap(target - this.facing), maxStep = rate * dt;
+    this.facing = wrap(this.facing + Math.max(-maxStep, Math.min(maxStep, diff)));
+  }
+
+  /** Try to start any buffered action that is allowed from `from` context. Returns true if something started. */
+  _tryActions(from) {
+    // priority: dash > heavy > special > light > ranged > heal > swap
+    if (from.dash && this._has('dash') && this.dashCharges > 0) { this._consume('dash'); this._startDash(); return true; }
+    if (from.heavy && this._has('heavy')) { this._consume('heavy'); this._startCharge(); return true; }
+    if (from.special && this._has('special')) {
+      const cd = this.specialCd[this.weaponId] || 0;
+      if (cd <= 0) { this._consume('special'); this._noteStart('special'); this.specialCd[this.weaponId] = this.weapon.special.cooldown; this._startAttack(this.weapon.special.attack); return true; }
+      else if (from.consumeFailed) { this._consume('special'); this.events?.emit('special:cooldown', { entity: this, remaining: cd }); }
+    }
+    if (from.light && this._has('attack')) {
+      this._consume('attack'); this._noteStart('attack');
+      const next = from.chainTo || (this.comboNext && this.weapon.attacks[this.comboNext]) || firstLight(this.weapon);
+      this._startAttack(next); return true;
+    }
+    if (from.ranged && this._has('ranged')) {
+      this._consume('ranged');
+      if (this.ammo > 0) { this._noteStart('ranged'); this._fire(); return true; }
+      this.events?.emit('ranged:empty', { entity: this });
+    }
+    if (from.heal && this._has('heal')) {
+      this._consume('heal');
+      if (this.flasks > 0 && this.hp < this.maxHp) { this._noteStart('heal'); this._startHeal(); return true; }
+      this.events?.emit('heal:denied', { entity: this, reason: this.flasks > 0 ? 'full' : 'empty' });
+    }
+    if (from.swap && this._has('swap')) { this._consume('swap'); this._swap(); return false; }
+    return false;
+  }
+
+  // ── move
+  _tickMove(dt) {
+    if (this._tryActions({ dash: true, heavy: true, special: true, light: true, ranged: true, heal: true, swap: true, consumeFailed: true })) { this._runCurrent(dt); return; }
+    this._locomote(dt, 1);
+    const sp = Math.hypot(this.moveVel.x, this.moveVel.z);
+    if (this.aimSource === 'stick' || this.aimHoldT > 0) this._turnToward(this.aimDir.x, this.aimDir.z, this.T.turnRate, dt);
+    else if (sp > 0.3 && Math.hypot(this.moveIn.x, this.moveIn.z) > 0.1) this._turnToward(this.moveIn.x, this.moveIn.z, this.T.turnRate, dt);
+    // footsteps
+    this.stride += sp * dt;
+    if (this.stride >= this.T.footstepStride) { this.stride = 0; this.events?.emit('footstep', { entity: this, pos: this.pos }); }
+  }
+  /** Run the first tick of a state that was just entered (zero-latency start). */
+  _runCurrent(dt) {
+    if (this.state === 'attack') this._tickAttack(dt, true);
+    else if (this.state === 'dash') this._tickDash(dt);
+    else if (this.state === 'charge') this._tickCharge(dt);
+    else if (this.state === 'heal') this._tickHeal(dt);
+  }
+
+  // ── attacks
+  _startAttack(def, weaponId = null) {
+    const aim = this._assistedAim(def.kind);
+    this.facing = Math.atan2(aim.x, aim.z); this._prevFacing = this.facing;
+    let lunge = def.lunge ? def.lunge.dist : 0;
+    if (aim.target && lunge > 0) {
+      const d = Math.hypot(aim.target.pos.x - this.pos.x, aim.target.pos.z - this.pos.z);
+      lunge = Math.max(0, Math.min(lunge, d - (aim.target.radius || 0.4) - this.radius - 0.35));
+    }
+    const wid = weaponId || (def.kind === 'ranged' ? SIDEARM.id : this.weaponId);
+    this.atk = { def, f: 0, weapon: wid, target: aim.target, lunge, aimX: aim.x, aimZ: aim.z, total: attackFrames(def) };
+    this.charge = null; this.dash = null; this.heal = null;
+    this._setState('attack'); this.aimHoldT = this.T.aimFacingHold;
+    if (def.kind === 'light') this.comboNext = null;
+    this.events?.emit('attack:start', { entity: this, attackId: def.id, weapon: wid, kind: def.kind, facing: this.facing });
+  }
+  _fire() { this.ammo--; this.ammoT = SIDEARM.ammo.regenDelay; this._startAttack(SIDEARM.attack, SIDEARM.id); this.events?.emit('ranged:fire', { entity: this, ammo: this.ammo }); }
+
+  _tickAttack(dt, first = false) {
+    const a = this.atk; if (!a) { this._setState('move'); return; }
+    const def = a.def, W = def.frames.windup, A = def.frames.active, f = a.f, c = def.cancel || {};
+    // ---- cancels (evaluated before this frame's actions)
+    if (!first) {
+      const recover = f >= W + A;
+      const dashOk = f >= (c.dash ?? W + A);
+      const chainOk = def.next && f >= (c.chain ?? W + A) && f <= (c.chainEnd ?? 999);
+      const isRanged = def.kind === 'ranged';
+      if (this._tryActions({
+        dash: dashOk,
+        heavy: recover && !isRanged || (isRanged && f >= (c.chain ?? 99)),
+        special: recover,
+        light: chainOk || (isRanged && f >= (c.chain ?? 99)) || (def.kind !== 'light' && recover && !isRanged && false),
+        chainTo: chainOk ? this.weapon.attacks[def.next] : null,
+        ranged: (isRanged && f >= (c.chain ?? 99)) || (!isRanged && recover),
+        heal: false, swap: false,
+      })) { this._runCurrent(dt); return; }
+      // holding the sidearm trigger re-fires at the auto cadence
+      if (isRanged && f >= SIDEARM.autoFireFrames && this.input.held('ranged') && this.ammo > 0) { this._fire(); this._tickAttack(dt, true); return; }
+    }
+    const phase = f < W ? 'windup' : f < W + A ? 'active' : 'recover';
+    a.phase = phase;
+    // ---- frame events
+    if (f === W) {
+      if (def.swing) this.events?.emit('swing', { entity: this, weapon: a.weapon, attackId: def.id, arc: { radius: def.swing.radius, angle: Math.abs(def.swing.to - def.swing.from), from: def.swing.from, to: def.swing.to }, t: A / 60, facing: this.facing, kind: def.kind });
+      if (def.cameraKick) this.events?.emit('camera:kick', { dir: { x: Math.sin(this.facing), z: Math.cos(this.facing) }, strength: def.cameraKick * 0.35 });
+      if (def.shake) this.events?.emit('camera:shake', { strength: def.shake, duration: 0.22 });
+    }
+    if (def.hitboxes) for (const hb of def.hitboxes) if (f === W + (hb.at || 0)) {
+      this.world.spawnHitbox({ owner: this, team: 'player', shape: hb.shape, duration: hb.frames / 60, attackId: def.id, weapon: a.weapon,
+        hit: { ...hb.hit, cameraKick: def.cameraKick, tags: [...(hb.hit.tags || []), def.kind] }, onHit: this._onHitCb || (this._onHitCb = (t, r) => this._onHitConfirm(t, r)) });
+    }
+    if (def.projectiles) for (const p of def.projectiles) if (f === W + (p.at || 0)) {
+      const dx = Math.sin(this.facing), dz = Math.cos(this.facing);
+      this.world.spawnProjectile({ owner: this, team: 'player', kind: p.kind, x: this.pos.x + dx * (p.fwd || 0.5), z: this.pos.z + dz * (p.fwd || 0.5), y: p.y,
+        dirX: dx, dirZ: dz, speed: p.speed, radius: p.radius, range: p.range, pierce: p.pierce, wallRadius: p.wallRadius, hit: { ...p.hit, tags: [...(p.hit.tags || []), def.kind, 'projectile'] } });
+    }
+    // ---- lunge (eased distribution over frames [from,to))
+    const L = def.lunge;
+    if (L && a.lunge > 0 && f >= L.from && f < L.to) {
+      const n = L.to - L.from, u0 = (f - L.from) / n, u1 = (f + 1 - L.from) / n;
+      const d = a.lunge * (smooth(u1) - smooth(u0));
+      this.extraVel.x = Math.sin(this.facing) * d / dt; this.extraVel.z = Math.cos(this.facing) * d / dt;
+    }
+    // ---- turning: limited per phase; track assist target if alive, else live aim
+    let tx = this.aimDir.x, tz = this.aimDir.z;
+    if (a.target?.alive) { tx = a.target.pos.x - this.pos.x; tz = a.target.pos.z - this.pos.z; }
+    this._turnToward(tx, tz, def.turn?.[phase] ?? 4, dt);
+    this._locomote(dt, def.move || 0);
+    a.f++;
+    if (a.f >= a.total) {
+      this.comboNext = def.kind === 'light' ? def.next : null; this.comboLinger = this.comboNext ? this.T.comboLingerFrames : 0;
+      this.atk = null; this._setState('move');
+    }
+  }
+  _onHitConfirm(target, res) {
+    if (!res || res.evaded) return;
+    this.events?.emit('player:hitConfirm', { target, result: res });
+  }
+
+  // ── charged heavy
+  _startCharge() {
+    this._noteStart('heavy');
+    const aim = this._assistedAim('heavy'); this.facing = Math.atan2(aim.x, aim.z);
+    this.charge = { t: 0, level: 0, weapon: this.weaponId }; this.atk = null;
+    this._setState('charge'); this.aimHoldT = this.T.aimFacingHold;
+    this.events?.emit('charge:start', { entity: this, weapon: this.weaponId });
+  }
+  _tickCharge(dt) {
+    const ch = this.charge, H = this.weapon.heavy, C = H.charge;
+    if (this._tryActions({ dash: true })) { this.events?.emit('charge:cancel', { entity: this }); this._runCurrent(dt); return; }
+    ch.t += dt;
+    let lvl = 0; for (let i = 0; i < C.levels.length; i++) if (ch.t >= C.levels[i]) lvl = i;
+    if (lvl > ch.level) { ch.level = lvl; this.events?.emit('charge:level', { entity: this, level: lvl, weapon: this.weaponId }); this.events?.emit('camera:shake', { strength: 0.08 + 0.06 * lvl, duration: 0.12 }); }
+    this._turnToward(this.aimDir.x, this.aimDir.z, 9, dt);
+    this._locomote(dt, C.moveMul);
+    const released = !this.input.held('heavy');
+    if (released || ch.t >= C.maxHold) {
+      this.events?.emit('charge:release', { entity: this, level: ch.level, weapon: this.weaponId });
+      this._startAttack(H.variants[ch.level]);
+    }
+  }
+
+  // ── dash
+  _startDash() {
+    this._noteStart('dash');
+    const D = this.T.dash; const ml = Math.hypot(this.moveIn.x, this.moveIn.z);
+    let dx, dz; if (ml > 0.2) { dx = this.moveIn.x / ml; dz = this.moveIn.z / ml; } else { dx = Math.sin(this.facing); dz = Math.cos(this.facing); }
+    if (this.dashCharges === D.charges) this.dashRecharge = D.recharge;
+    this.dashCharges--;
+    this.facing = Math.atan2(dx, dz);
+    this.dash = { t: 0, dx, dz }; this.atk = null; this.charge = null; this.heal = null; this.hurt = null;
+    this._setState('dash');
+    const dist = this.world.collision.raycast ? Math.min(D.distance, this.world.collision.raycast(this.pos.x, this.pos.z, dx, dz, D.distance) ) : D.distance;
+    this.events?.emit('dash', { entity: this, from: { x: this.pos.x, z: this.pos.z }, to: { x: this.pos.x + dx * dist, z: this.pos.z + dz * dist }, dir: { x: dx, z: dz } });
+  }
+  _tickDash(dt) {
+    const D = this.T.dash, ds = this.dash, T = D.duration;
+    // dash → attack cancel on the last 30%
+    if (ds.t / T >= D.attackCancelFrom - 1e-9 && this._tryActions({ heavy: true, special: true, light: true, ranged: true })) { this.ghost = false; this._runCurrent(dt); return; }
+    const prof = (u) => 1 - Math.pow(1 - Math.min(1, u), D.profile);
+    const t0 = ds.t, t1 = Math.min(T, ds.t + dt);
+    const d = D.distance * (prof(t1 / T) - prof(t0 / T));
+    this.extraVel.x = ds.dx * d / dt; this.extraVel.z = ds.dz * d / dt;
+    this.moveVel.set(0, 0, 0); this.ghost = true; ds.t = t1;
+    this._dashState.t = ds.t / T;
+    if (ds.t >= T - 1e-9) {
+      // exit with running momentum in the dash direction if still steering
+      const has = Math.hypot(this.moveIn.x, this.moveIn.z) > 0.2;
+      this.moveVel.set(ds.dx * this.T.maxSpeed * (has ? 1 : 0.25), 0, ds.dz * this.T.maxSpeed * (has ? 1 : 0.25));
+      this.events?.emit('dash:end', { entity: this });
+      this._setState('move');
+    }
+  }
+
+  // ── heal (Ember flask)
+  _startHeal() { this.heal = { t: 0, applied: false }; this.atk = null; this._setState('heal'); this.events?.emit('heal:start', { entity: this }); }
+  _tickHeal(dt) {
+    const F = this.T.flask, h = this.heal;
+    if (h.applied && this._tryActions({ dash: true })) { this._runCurrent(dt); return; }
+    h.t += dt;
+    if (!h.applied && h.t >= F.applyAt) {
+      h.applied = true; this.flasks--; const before = this.hp; this.hp = Math.min(this.maxHp, this.hp + F.heal);
+      this.events?.emit('heal', { entity: this, amount: this.hp - before, flasks: this.flasks });
+    }
+    this._locomote(dt, F.moveMul);
+    if (h.t >= F.duration) { this.heal = null; this._setState('move'); }
+  }
+
+  // ── hurt / death
+  _takeHit(hit) {
+    if (!this.alive || this.state === 'dead') return { damage: 0, evaded: true, killed: false, staggered: false, blocked: false, knockback: 0 };
+    const r = applyHit(this, hit);
+    if (r.evaded) return r;
+    this.invulnT = this.T.hurtInvuln;
+    if (!r.killed && (r.staggered || (hit.poiseDamage || 0) > 0)) {
+      this.hurt = { t: 0, dur: r.staggered ? this.T.staggerStun : this.T.hurtStun, staggered: r.staggered };
+      this.atk = null; this.charge = null; this.heal = null; this.dash = null;
+      this._setState('hurt');
+    }
+    return r;
+  }
+  _tickHurt(dt) {
+    const h = this.hurt; h.t += dt;
+    if (h.t >= this.T.hurtDashCancel && this._tryActions({ dash: true })) { this.hurt = null; this._runCurrent(dt); return; }
+    this._locomote(dt, 0);
+    if (h.t >= h.dur) { this.hurt = null; this._setState('move'); }
+  }
+  onDeath() { this._setState('dead'); this.deathT = 0; this.atk = null; this.charge = null; this.dash = null; this.heal = null; this.invulnerable = true; }
+
+  /** Lab / respawn helper. */
+  reset(x = 0, z = 0) {
+    this.hp = this.maxHp; this.alive = true; this.poise = this.maxPoise; this.statuses.clear(); this.pos.set(x, 0, z); this.moveVel.set(0, 0, 0); this.vel.set(0, 0, 0); this.knock.set(0, 0, 0);
+    this.state = 'move'; this.atk = this.charge = this.dash = this.heal = this.hurt = null; this.flasks = this.T.flask.charges; this.ammo = SIDEARM.ammo.max; this.dashCharges = this.T.dash.charges; this.invulnT = 0; this.deathT = 0; this.specialCd = {};
+  }
+  _swap() {
+    if (this.loadout.length < 2) return;
+    this.weaponIndex = (this.weaponIndex + 1) % this.loadout.length; this.comboNext = null; this._equipModel();
+    this.events?.emit('weapon:swap', { entity: this, weapon: this.weaponId });
+  }
+  setWeapon(id) { const i = this.loadout.indexOf(id); if (i >= 0 && i !== this.weaponIndex) { this.weaponIndex = i; this._equipModel(); this.events?.emit('weapon:swap', { entity: this, weapon: id }); } }
+
+  // ───────────────────────────────────────────── per-frame (render) — drive the rig
+  update(realDt) {
+    const eng = this.ctx.engine; const dt = eng && eng.hitstop > 0 ? 0 : realDt * (eng?.timeScale ?? 1);
+    const s = this._rigState, f = this.facing, sf = Math.sin(f), cf = Math.cos(f);
+    const vx = this.moveVel.x, vz = this.moveVel.z, sp = Math.hypot(vx, vz);
+    s.speed = sp; s.maxSpeed = this.T.maxSpeed;
+    s.moveLocal.x = (vx * cf - vz * sf) / this.T.maxSpeed; s.moveLocal.z = (vx * sf + vz * cf) / this.T.maxSpeed;
+    s.turnRate = this.turnRateObserved;
+    s.aimLocal.x = this.aimDir.x * cf - this.aimDir.z * sf; s.aimLocal.z = this.aimDir.x * sf + this.aimDir.z * cf;
+    s.hitReact = this.hitReact || null; s.stagger = this.state === 'hurt' && !!this.hurt?.staggered;
+    s.dead = !this.alive; s.deathT = this.deathT; s.dash = this.state === 'dash' ? this._dashState : null;
+    s.weapon = this.weaponId; s.action = this._actionState();
+    this.rig.update?.(dt, s);
+  }
+  _actionState() {
+    const a = this._action;
+    if (this.state === 'attack' && this.atk) {
+      const d = this.atk.def, tot = this.atk.total, tr = d.tRange || [0, 1], k = tr[1] - tr[0];
+      a.name = d.anim; a.id = d.id; a.kind = d.kind; a.weapon = this.atk.weapon; a.swing = d.swing || null;
+      a.t = tr[0] + k * Math.min(1, this.atk.f / tot);
+      a.phase = this.atk.phase || 'windup';
+      a.bounds[0] = tr[0] + k * (d.frames.windup / tot); a.bounds[1] = tr[0] + k * ((d.frames.windup + d.frames.active) / tot);
+      a.charge = this.charge?.level || 0; return a;
+    }
+    if (this.state === 'charge' && this.charge) {
+      const C = this.weapon.heavy.charge, top = C.levels[C.levels.length - 1];
+      a.name = C.anim; a.id = 'charge'; a.kind = 'heavy'; a.weapon = this.weaponId; a.swing = this.weapon.heavy.variants[0].swing;
+      a.t = C.tCharge[0] + (C.tCharge[1] - C.tCharge[0]) * Math.min(1, this.charge.t / top) * 0.999;
+      a.phase = 'windup'; a.charge = this.charge.level; a.bounds[0] = C.tCharge[1]; a.bounds[1] = C.tCharge[1] + 0.12; return a;
+    }
+    if (this.state === 'heal' && this.heal) { a.name = 'heal'; a.id = 'heal'; a.kind = 'heal'; a.t = Math.min(1, this.heal.t / this.T.flask.duration); a.phase = this.heal.applied ? 'recover' : 'windup'; a.swing = null; return a; }
+    return null;
+  }
+  dispose() { if (this.weaponModel) disposeObject(this.weaponModel); this.rig.dispose?.(); }
+}

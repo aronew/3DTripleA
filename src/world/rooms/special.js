@@ -1,0 +1,72 @@
+// Non-combat authored rooms: start, rest shrine, treasure vault, secret cache, exit portal.
+export const SPECIAL_TEMPLATES = [
+  {
+    id: 'start_chamber', type: 'start', weight: 1, maxUses: 1, name: 'Landing Rite',
+    grid: [
+      '####DD####',
+      '#l......l#',
+      '#........#',
+      '#..*..*..#',
+      'D........D',
+      'D...@....D',
+      '#..*..*..#',
+      '#........#',
+      '#l......l#',
+      '####DD####',
+    ],
+  },
+  {
+    id: 'shrine_rest', type: 'shrine', weight: 1, maxUses: 2, name: 'Ember Shrine',
+    grid: [
+      '####DD####',
+      '#l......l#',
+      '#..*..*..#',
+      '#........#',
+      'D...RR...D',
+      'D...RR...D',
+      '#........#',
+      '#..*..*..#',
+      '#l......l#',
+      '##########',
+    ],
+  },
+  {
+    id: 'vault_treasure', type: 'vault', weight: 1, maxUses: 2, name: 'Reliquary Vault',
+    grid: [
+      '####DD####',
+      '#l......l#',
+      '#........#',
+      '#.o....o.#',
+      '#........#',
+      '#..C..C..#',
+      '#........#',
+      '#.*.C..*.#',
+      '#l......l#',
+      '##########',
+    ],
+  },
+  {
+    id: 'secret_cache', type: 'secret', weight: 1, maxUses: 2, name: 'Hidden Cache',
+    grid: [
+      '##DD##',
+      '#l..l#',
+      '#....#',
+      '#.C*.#',
+      '#....#',
+      '######',
+    ],
+  },
+  {
+    id: 'exit_portal', type: 'exit', weight: 1, maxUses: 1, name: 'Return Gate',
+    grid: [
+      '###DD###',
+      '#l....l#',
+      '#......#',
+      '#..XX..#',
+      '#..XX..#',
+      '#......#',
+      '#l....l#',
+      '########',
+    ],
+  },
+];

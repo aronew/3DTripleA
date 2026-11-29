@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ASH CIRCUIT — FX viewer (E)</title>
+<style>
+html,body{margin:0;height:100%;background:#05070a;overflow:hidden;font:12px system-ui,sans-serif;color:#cfd6dd}
+#app{position:fixed;inset:0}#game{position:absolute;inset:0;width:100%;height:100%}
+#hud{position:fixed;left:8px;top:6px;z-index:10;opacity:.75;pointer-events:auto}
+#hud a{color:#7fdcff;margin-right:8px;text-decoration:none}#hud a.on{color:#fff;text-decoration:underline}
+</style>
+</head>
+<body>
+<div id="app"><canvas id="game"></canvas></div>
+<div id="hud"></div>
+<script type="module">
+// FX viewer: ?fx=all|swing|impact|telegraph|dash|projectile|status|death|numbers  &hc=1 (high-contrast telegraphs)
+// &manual=1&t=1.25 → deterministic: simulate to t seconds at 1/60 and render one frame (for captures).
+import * as THREE from 'three';
+import { EventBus } from '/src/core/events.js';
+import { Settings } from '/src/core/settings.js';
+import { Graphics } from '/src/render/renderer.js';
+import installFx from '/src/fx/index.js';
+
+const q = new URLSearchParams(location.search);
+const MODE = q.get('fx') || 'all';
+document.getElementById('hud').innerHTML = ['all', 'swing', 'impact', 'telegraph', 'dash', 'projectile', 'status', 'death', 'numbers']
+  .map((m) => `<a href="?fx=${m}${q.get('hc') ? '&hc=1' : ''}" class="${m === MODE ? 'on' : ''}">${m}</a>`).join('') + ` <a href="?fx=${MODE}&hc=${q.get('hc') ? '' : 1}">[hc]</a>`;
+const mem = new Map(); const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+const settings = new Settings(storage);
+if (q.get('hc')) settings.set('highContrastTelegraphs', true);
+const canvas = document.getElementById('game');
+const ctx = { canvas, settings, events: new EventBus(), params: q };
+ctx.gfx = new Graphics(canvas, settings);
+ctx.engine = { manualStep: false, timeScale: 1, hitstop: 0 };
+const errors = []; window.addEventListener('error', (e) => errors.push(String(e.message)));
+window.__game = { errors, stats: () => ({ drawCalls: ctx.gfx.renderer.info.render.calls, triangles: ctx.gfx.renderer.info.render.triangles, geometries: ctx.gfx.renderer.info.memory.geometries, textures: ctx.gfx.renderer.info.memory.textures }) };
+
+// ---------------------------------------------------------------- stage: dark stone floor at gameplay camera
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x07080b); scene.fog = new THREE.FogExp2(0x07080b, 0.018);
+const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 200);
+const pitch = THREE.MathUtils.degToRad(55), dist = 20; camera.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist); camera.lookAt(0, 0, 0);
+scene.add(new THREE.HemisphereLight(0x8aa0b5, 0x1a120c, 1.3));
+const sun = new THREE.DirectionalLight(0xffd6a8, 2.6); sun.position.set(8, 18, 6); scene.add(sun);
+function stoneTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = '#1c1e23'; g.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 26 + r() * 12; g.fillStyle = `rgb(${v},${v + 2},${v + 6})`; g.fillRect(x * 128 + 3, y * 128 + 3, 122, 122); }
+  for (let i = 0; i < 6000; i++) { const v = r() * 40; g.fillStyle = `rgba(${v},${v},${v + 4},0.25)`; g.fillRect(r() * 512, r() * 512, 2, 2); }
+  g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 4; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, 512); g.stroke(); g.beginPath(); g.moveTo(0, i * 128); g.lineTo(512, i * 128); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.85, color: 0xffffff }));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+
+const bodyGeo = new THREE.CapsuleGeometry(0.38, 0.9, 6, 14); const headGeo = new THREE.SphereGeometry(0.22, 14, 10);
+function dummy(x, z, { team = 'enemy', kind = team === 'player' ? 'player' : 'enemy', facing = 0, color = 0x4a3c30, scale = 1 } = {}) {
+  const root = new THREE.Group(); root.position.set(x, 0, z); root.rotation.y = facing; root.scale.setScalar(scale);
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.6, emissive: 0x000000 });
+  const b = new THREE.Mesh(bodyGeo, mat); b.position.y = 0.85; const h = new THREE.Mesh(headGeo, mat); h.position.y = 1.62;
+  const eye = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.05), new THREE.MeshBasicMaterial({ color: team === 'player' ? 0x3fe3ff : 0xff5a2a })); eye.position.set(0, 1.64, 0.2);
+  root.add(b, h, eye); scene.add(root);
+  const ent = { kind, team, pos: root.position, facing, radius: 0.45 * scale, alive: true, statuses: new Map(), root,
+    rig: { height: 1.8 * scale, root, setTint(c, a) { mat.emissive.copy(c).multiplyScalar(a * 0.45); } } };
+  return ent;
+}
+
+// ---------------------------------------------------------------- install FX
+const fx = installFx(ctx); fx.attachToScene(scene); fx.autoUpdate = false; fx.seed(1234);
+const E = (n, p) => ctx.events.emit(n, p);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const face = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+
+// ---------------------------------------------------------------- scenarios: list of [time, fn], looped with period P
+const S = { P: 3, ev: [], setup: [] };
+function at(t, fn) { S.ev.push([t, fn]); }
+function hit(target, attacker, o = {}) {
+  const dir = { x: target.pos.x - attacker.pos.x, z: target.pos.z - attacker.pos.z }; const L = Math.hypot(dir.x, dir.z) || 1; dir.x /= L; dir.z /= L;
+  E('hit', { target, attacker, hit: { damage: o.damage ?? 24, element: o.element || 'physical', dir, crit: !!o.crit, hitstop: o.heavy ? 0.09 : 0.04, poiseDamage: o.heavy ? 50 : 10, tags: o.tags || ['melee'] },
+    result: { damage: o.damage ?? 24, killed: !!o.killed, blocked: !!o.blocked }, point: V(target.pos.x - dir.x * 0.35, 1.0, target.pos.z - dir.z * 0.35) });
+}
+const N = -Math.PI; // facing "up" the screen (−Z)
+function swingScenario(ox, oz, label) {
+  const p = dummy(ox, oz + 1.2, { team: 'player', color: 0x3a4652, facing: N }); const e = dummy(ox, oz - 0.6, { facing: 0 });
+  at(0.10, () => E('swing', { entity: p, weapon: { id: 'blade', element: 'physical' }, attackId: 'light1', arc: { radius: 2.3, angle: 2.4, from: -1.2, to: 1.2 } }));
+  at(0.16, () => hit(e, p, { damage: 18 }));
+  at(0.75, () => E('swing', { entity: p, weapon: { id: 'blade', element: 'physical' }, attackId: 'light2', arc: { radius: 2.3, angle: 2.4, from: 1.2, to: -1.2 } }));
+  at(0.81, () => hit(e, p, { damage: 21 }));
+  at(1.5, () => E('swing', { entity: p, weapon: { id: 'forge_maul', element: 'ember' }, attackId: 'heavy', arc: { radius: 2.8, angle: 3.2 } }));
+  at(1.6, () => hit(e, p, { damage: 64, element: 'ember', heavy: true, crit: true }));
+  return { p, e };
+}
+if (MODE === 'swing') { S.P = 2.4; swingScenario(0, 0); }
+if (MODE === 'impact') {
+  S.P = 2.0; const p = dummy(0, 4, { team: 'player', facing: N, color: 0x3a4652 });
+  const es = [-5, -1.7, 1.7, 5].map((x) => dummy(x, 0, { facing: face(V(x, 0, 0), p.pos) }));
+  at(0.10, () => hit(es[0], p, { damage: 17 }));
+  at(0.10, () => hit(es[1], p, { damage: 48, heavy: true }));
+  at(0.10, () => hit(es[2], p, { damage: 96, crit: true, heavy: true }));
+  at(0.10, () => hit(es[3], p, { damage: 33, element: 'arc' }));
+  at(1.0, () => hit(es[0], p, { damage: 12, element: 'ember' }));
+  at(1.0, () => hit(es[1], p, { damage: 0, blocked: true }));
+  at(1.0, () => hit(es[2], p, { damage: 40, element: 'void' }));
+  at(1.0, () => hit(es[3], p, { damage: 140, killed: true, heavy: true }));
+}
+if (MODE === 'telegraph') {
+  S.P = 1.8; const en = [dummy(-5.5, -2.5), dummy(0, -3.5), dummy(5.5, -2.5), dummy(-4, 3), dummy(4, 3.2)];
+  at(0.05, () => E('telegraph', { entity: en[0], shape: { type: 'circle', x: -5.5, z: -2.5, r: 2.2 }, duration: 1.4 }));
+  at(0.05, () => E('telegraph', { entity: en[1], shape: { type: 'sector', x: 0, z: -3.5, r: 4.2, angle: 1.4, facing: 0 }, duration: 1.4 }));
+  at(0.05, () => E('telegraph', { entity: en[2], shape: { type: 'ring', x: 5.5, z: -2.5, r: 2.6, inner: 1.4 }, duration: 1.4 }));
+  at(0.05, () => E('telegraph', { entity: en[3], shape: { type: 'line', x: -4, z: 3, len: 6.5, width: 1.1, facing: Math.PI / 2 }, duration: 1.4 }));
+  at(0.05, () => E('telegraph', { entity: en[4], shape: { type: 'rect', x: 4, z: 3.2, len: 3.2, width: 2.4, facing: Math.PI }, duration: 1.4 }));
+}
+if (MODE === 'dash') {
+  S.P = 1.6; const p = dummy(-3, 1, { team: 'player', facing: Math.PI / 2, color: 0x3a4652 });
+  at(0.05, () => { p.pos.set(-3, 0, 1); E('dash', { entity: p, from: V(-3, 0, 1), to: V(2, 0, 1) }); });
+  at(0.15, () => p.pos.set(2, 0, 1));
+  for (let i = 0; i < 6; i++) at(0.4 + i * 0.14, () => E('footstep', { entity: p, pos: V(2 + i * 0.4, 0, 1) }));
+  at(0.4, () => p.pos.set(2, 0, 1));
+}
+if (MODE === 'projectile') {
+  S.P = 2.2; const p = dummy(-5, 2, { team: 'player', facing: Math.PI / 2, color: 0x3a4652 }); const e = dummy(5, -2, { facing: -Math.PI / 2 });
+  const projs = [];
+  function launch(from, to, visual, speed, t0, team) {
+    const proj = { pos: V(from.x, 0, from.z), vel: V(0, 0, 0), visual, alive: true, team, aoe: visual === 'ember_orb' ? 2 : 0 };
+    const d = V(to.x - from.x, 0, to.z - from.z); const L = d.length(); d.normalize().multiplyScalar(speed); proj.vel.copy(d); proj.life = L / speed; proj.t = 0; proj.t0 = t0;
+    projs.push(proj); E('projectile:spawn', { proj }); return proj;
+  }
+  at(0.05, () => launch(e.pos, p.pos, 'ember_orb', 7, 0.05, 'enemy'));
+  at(0.25, () => launch(p.pos, e.pos, 'arc_bolt', 16, 0.25, 'player'));
+  at(0.55, () => launch(p.pos, e.pos, 'arc_bolt', 16, 0.55, 'player'));
+  at(0.9, () => launch(V(5, 0, 2), V(-5, 0, -2), 'void_orb', 8, 0.9, 'enemy'));
+  S.tick = (dt) => { for (let i = projs.length - 1; i >= 0; i--) { const pr = projs[i]; pr.t += dt; pr.pos.addScaledVector(pr.vel, dt); if (pr.t >= pr.life) { pr.alive = false; E('projectile:impact', { proj: pr, point: pr.pos.clone() }); projs.splice(i, 1); } } };
+}
+if (MODE === 'status') {
+  S.P = 2; const a = dummy(-4, 0), b = dummy(0, 0), c = dummy(4, 0);
+  at(0.0, () => { a.statuses.set('burn', {}); b.statuses.set('shock', {}); c.statuses.set('corrode', {}); E('status:apply', { target: a, id: 'burn', duration: 99 }); E('status:apply', { target: b, id: 'shock', duration: 99 }); E('status:apply', { target: c, id: 'corrode', duration: 99 }); });
+  S.once = true;
+}
+if (MODE === 'death') {
+  S.P = 2.6; const a = dummy(-3, 0), b = dummy(3, -1, { kind: 'boss', scale: 2.2 }); b.kind = 'boss';
+  at(0.1, () => { a.root.visible = true; E('death', { entity: a }); a.root.visible = false; });
+  at(0.6, () => { E('death', { entity: b }); });
+  at(1.8, () => { a.root.visible = true; });
+}
+if (MODE === 'numbers') {
+  S.P = 1.5; const p = dummy(0, 4, { team: 'player', facing: N, color: 0x3a4652 }); const es = [-3, 0, 3].map((x) => dummy(x, 0));
+  at(0.05, () => hit(es[0], p, { damage: 23 })); at(0.05, () => hit(es[1], p, { damage: 118, crit: true })); at(0.05, () => hit(es[2], p, { damage: 7, element: 'ember', tags: ['dot'] }));
+  at(0.25, () => hit(p, es[1], { damage: 15 })); at(0.4, () => hit(es[2], p, { damage: 31, element: 'arc' }));
+}
+if (MODE === 'all') {
+  S.P = 2.4; const { p, e } = swingScenario(0, 0.5);
+  const t1 = dummy(-6, -2.5); const t2 = dummy(6, -1.5); const bE = dummy(-6.5, 3), sE = dummy(6.5, 3.5);
+  at(0.2, () => E('telegraph', { entity: t1, shape: { type: 'circle', x: -6, z: -2.5, r: 2 }, duration: 1.6 }));
+  at(0.4, () => E('telegraph', { entity: t2, shape: { type: 'sector', x: 6, z: -1.5, r: 3.6, angle: 1.3, facing: face(t2.pos, p.pos) }, duration: 1.5 }));
+  at(0.0, () => { bE.statuses.set('burn', {}); sE.statuses.set('shock', {}); E('status:apply', { target: bE, id: 'burn', duration: 99 }); E('status:apply', { target: sE, id: 'shock', duration: 99 }); });
+}
+
+// ---------------------------------------------------------------- run
+S.ev.sort((a, b) => a[0] - b[0]);
+let simT = 0; const DT = 1 / 60;
+function advance(dt) {
+  const prev = simT; simT += dt;
+  const a = prev % S.P, b = simT % S.P; const cycleA = Math.floor(prev / S.P), cycleB = Math.floor(simT / S.P);
+  for (const [t, fn] of S.ev) {
+    if (S.once && (cycleB > 0)) continue;
+    if (cycleA === cycleB ? (t >= a && t < b) : (t >= a || t < b)) fn();
+  }
+  S.tick?.(dt);
+  fx.update(dt, camera);
+}
+const manual = q.get('manual') === '1';
+function resize() { ctx.gfx.resize(); }
+resize();
+if (manual) {
+  const T = +(q.get('t') || 1);
+  const n = Math.round(T / DT); for (let i = 0; i < n; i++) advance(DT);
+  ctx.gfx.render(scene, camera, DT);
+  window.__ready = true;
+  window.__fxv = { advance: (s) => { const n = Math.round(s / DT); for (let i = 0; i < n; i++) advance(DT); ctx.gfx.render(scene, camera, DT); }, fx };
+} else {
+  let last = performance.now();
+  function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; advance(dt); ctx.gfx.render(scene, camera, dt); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop); window.__ready = true; window.__fxv = { fx };
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>G — dungeon map viewer</title>
+<style>
+ body{margin:0;background:#0b0d10;color:#cfd6de;font:12px/1.4 ui-monospace,monospace}
+ #bar{padding:6px 10px;background:#14171c;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+ #bar input,#bar select{background:#1d2128;color:#e6edf3;border:1px solid #333a44;padding:2px 4px;width:70px}
+ #wrap{display:flex;flex-wrap:wrap;gap:8px;padding:8px}
+ .cell{background:#101318;padding:4px} .cell div{font-size:11px;color:#8fa0b0}
+ #legend span{display:inline-block;width:10px;height:10px;margin:0 3px 0 8px;vertical-align:middle}
+</style></head>
+<body>
+<div id="bar">
+ planet <select id="planet"><option>kharon</option><option>ilyth</option><option>varn</option></select>
+ seed <input id="seed" value="1"> depth <input id="depth" value="1"> grid <input id="grid" value="1" title="number of seeds to tile">
+ <button id="go">render</button> <span id="info"></span>
+ <span id="legend"></span>
+</div>
+<div id="wrap"></div>
+<script type="module">
+import { generateDungeon } from '/src/world/generator.js';
+import { T } from '/src/world/tiles.js';
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+$('planet').value = q.get('planet') || 'kharon'; $('seed').value = q.get('seed') || '1'; $('depth').value = q.get('depth') || '1'; $('grid').value = q.get('grid') || '1';
+const TILE = { [T.VOID]: '#07080a', [T.FLOOR]: '#3a3f48', [T.WALL]: '#16181d', [T.PIT]: '#000000', [T.HAZARD]: null, [T.DOOR]: '#3fe3ff', [T.BREAKABLE]: '#c050ff', [T.BRIDGE]: '#6b5a44', [T.PILLAR]: '#0e0f12' };
+const ROOM = { start: '#3fe3ff', combat: '#c9c2b8', corridor: '#6e7782', elite: '#ff9a3a', shrine: '#57ffb0', vault: '#ffd84a', secret: '#c050ff', boss: '#ff2a44', exit: '#9fe8ff' };
+const HZ = { kharon: '#ff6a12', ilyth: '#2fd0ff', varn: '#9a3cff' };
+$('legend').innerHTML = Object.entries(ROOM).map(([k, c]) => `<span style="background:${c}"></span>${k}`).join('');
+function draw(L, px) {
+  const cv = document.createElement('canvas'); cv.width = L.width * px; cv.height = L.height * px; const g = cv.getContext('2d');
+  for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) { const t = L.tiles[y * L.width + x]; g.fillStyle = t === T.HAZARD ? HZ[L.planet] : TILE[t]; g.fillRect(x * px, y * px, px, px); if (t === T.PIT) { g.strokeStyle = '#402010'; g.strokeRect(x * px + .5, y * px + .5, px - 1, px - 1); } }
+  // room outlines
+  for (const r of L.rooms) { g.strokeStyle = ROOM[r.type]; g.globalAlpha = 0.85; g.lineWidth = r.onMain ? 2 : 1; g.setLineDash(r.type === 'secret' ? [3, 3] : []); g.strokeRect(r.x * px + 1, r.y * px + 1, r.w * px - 2, r.h * px - 2); }
+  g.setLineDash([]); g.globalAlpha = 1;
+  // main path polyline
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = Math.max(1, px / 3); g.beginPath();
+  L.mainPath.forEach((id, i) => { const r = L.rooms[id]; const x = (r.x + r.w / 2) * px, y = (r.y + r.h / 2) * px; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+  const m2p = (v) => (v / 2) * px;
+  const dot = (p, c, rad) => { g.fillStyle = c; g.beginPath(); g.arc(m2p(p[0]), m2p(p[1]), rad, 0, 7); g.fill(); };
+  for (const r of L.rooms) for (const s of r.spawnPoints) dot(s, '#d2243a', px * 0.35);
+  for (const p of L.props) dot(p.pos, '#8a7a60', px * 0.22);
+  for (const l of L.lights) dot(l.pos, '#ffcf80', px * 0.18);
+  for (const lm of L.landmarks) dot(lm.pos, '#ffffff', px * 0.55);
+  for (const h of L.hazards) if (h.kind === 'point') { g.strokeStyle = HZ[L.planet]; g.lineWidth = 1.5; g.beginPath(); g.arc(m2p(h.pos[0]), m2p(h.pos[1]), m2p(h.radius), 0, 7); g.stroke(); }
+  for (const rw of L.rewards) { g.fillStyle = rw.kind === 'shrine' ? '#57ffb0' : '#ffd84a'; g.fillRect(m2p(rw.pos[0]) - px * .4, m2p(rw.pos[1]) - px * .4, px * .8, px * .8); }
+  dot(L.start.pos, '#3fe3ff', px * 0.7);
+  if (px >= 6) { g.font = `${Math.max(9, px * 1.2)}px monospace`; g.textAlign = 'center';
+    for (const r of L.rooms) { const lbl = r.type === 'combat' || r.type === 'elite' ? `${r.mainIndex >= 0 ? '#' + r.mainIndex + ' ' : ''}${r.type[0].toUpperCase()}${r.encounter ? ' ' + r.encounter.budget : ''}` : `${r.mainIndex >= 0 ? '#' + r.mainIndex + ' ' : ''}${r.type}`; g.fillStyle = '#000a'; const w = g.measureText(lbl).width; g.fillRect((r.x + r.w / 2) * px - w / 2 - 2, (r.y + r.h / 2) * px - px, w + 4, px * 1.4); g.fillStyle = ROOM[r.type]; g.fillText(lbl, (r.x + r.w / 2) * px, (r.y + r.h / 2) * px); } }
+  return cv;
+}
+function render() {
+  const planet = $('planet').value, seed = +$('seed').value, depth = +$('depth').value, n = Math.max(1, +$('grid').value);
+  const wrap = $('wrap'); wrap.innerHTML = ''; let tt = 0, info = '';
+  for (let i = 0; i < n; i++) {
+    const t0 = performance.now(); const L = generateDungeon({ seed: seed + i, planet, depth }); tt += performance.now() - t0;
+    const px = n === 1 ? Math.max(4, Math.floor(Math.min((innerWidth - 20) / L.width, (innerHeight - 60) / L.height))) : Math.max(2, Math.floor(Math.min(innerWidth / Math.ceil(Math.sqrt(n)) - 16, 420) / Math.max(L.width, L.height)));
+    const d = document.createElement('div'); d.className = 'cell'; d.appendChild(draw(L, px));
+    const cap = document.createElement('div'); cap.textContent = `${planet} seed ${seed + i} d${depth} · ${L.rooms.length} rooms (${L.rooms.filter((r) => r.type !== 'corridor').length} key) · ${L.width}×${L.height} · ~${L.stats.traversalSec}s · hash ${L.hash}${L.rerolls.length ? ' · rerolls ' + L.rerolls.length : ''}`; d.appendChild(cap); wrap.appendChild(d);
+    if (n === 1) info = cap.textContent;
+  }
+  $('info').textContent = (info ? info + ' · ' : '') + `gen ${(tt / n).toFixed(1)} ms avg`;
+  window.__mapReady = true; window.__ready = true;
+}
+$('go').onclick = render; render();
+</script></body></html>
