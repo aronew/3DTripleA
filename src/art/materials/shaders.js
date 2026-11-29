@@ -22,31 +22,45 @@ const col = (c) => new THREE.Color(c);
  * opts: { hot:'#ffb347', mid:'#ff5a0a', crust:'#1a0a06', intensity:3.2, flow:[0,1], speed:0.25, scale:0.55, crustAmount:0.55 }
  */
 export function moltenMaterial(opts = {}) {
-  const o = { hot: '#ffc25a', mid: '#ff5a0a', crust: '#120806', intensity: 3.2, flow: [0.0, 1.0], speed: 0.22, scale: 0.55, crustAmount: 0.52, ...opts };
+  const o = { hot: '#ffa828', mid: '#ff4a08', crust: '#120806', intensity: 2.2, flow: [0.0, 1.0], speed: 0.22, scale: 0.55, crustAmount: 0.45, mode: 'lava', ...opts };
   const m = new THREE.ShaderMaterial({
+    defines: o.mode === 'water' ? { WATER: 1 } : {},
     uniforms: withFog({ uTime: MAT_TIME, uHot: { value: col(o.hot) }, uMid: { value: col(o.mid) }, uCrust: { value: col(o.crust) }, uInt: { value: o.intensity },
       uFlow: { value: new THREE.Vector2(...o.flow) }, uSpeed: { value: o.speed }, uScale: { value: o.scale }, uCrustAmt: { value: o.crustAmount } }),
-    vertexShader: /* glsl */`varying vec3 vW; 
+    vertexShader: /* glsl */`varying vec3 vW;
 ${FOG_V[0]}
-
       void main(){ vec4 w = modelMatrix * vec4(position,1.0);
         #ifdef USE_INSTANCING
           w = modelMatrix * instanceMatrix * vec4(position,1.0);
         #endif
-        vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; 
+        vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
 ${FOG_V[1]}
- }`,
+      }`,
     fragmentShader: /* glsl */`uniform float uTime; uniform vec3 uHot, uMid, uCrust; uniform float uInt, uSpeed, uScale, uCrustAmt; uniform vec2 uFlow; varying vec3 vW;
       #include <fog_pars_fragment>
       ${NOISE}
       void main(){
         vec2 p = vW.xz * uScale; float t = uTime * uSpeed;
+      #ifdef WATER
+        // dark glossy tide water: deep colour + thin travelling caustic glow lines + view-dependent sheen. Never clips to white.
+        float n1 = fFbm(p * 1.4 + vec2(t * 0.9, t * 0.4));
+        float n2 = fFbm(p * 1.8 - vec2(t * 0.6, -t * 0.7) + 3.1);
+        float cl = clamp(1.0 - abs(n1 - n2) * 7.0, 0.0, 1.0); float caustic = cl * cl * cl;
+        float deep = fFbm(p * 0.35 + t * 0.05);
+        vec3 V = normalize(cameraPosition - vW); float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
+        float glint = pow(clamp(fNoise(p * 9.0 + t * 3.0), 0.0, 1.0), 12.0);
+        vec3 c = uCrust * (0.55 + 0.9 * deep) + uMid * caustic * uInt * 0.55 + uHot * caustic * caustic * uInt * 0.35 + uMid * (fres * 0.25 + glint * 0.6);
+      #else
+        // lava: dark crust plates over hot cracks. Colour ramps crust -> mid -> hot (saturated), so cores keep hue under ACES.
         vec2 q = vec2(fFbm(p + uFlow*t), fFbm(p + vec2(5.2,1.3) - uFlow*t*0.5));
         float n = fFbm(p*1.3 + q*1.6 + uFlow*t*1.4);
-        float crust = smoothstep(uCrustAmt - 0.06, uCrustAmt + 0.1, n);
-        float pulse = 0.85 + 0.15 * sin(uTime*1.7 + vW.x*0.7 + vW.z*0.5);
-        vec3 glow = mix(uHot, uMid, smoothstep(0.25, 0.55, n)) * uInt * pulse;
-        vec3 c = mix(glow, uCrust * (1.0 + 2.0*(1.0-crust)), crust);
+        float crust = smoothstep(uCrustAmt - 0.05, uCrustAmt + 0.08, n);
+        float heat = 1.0 - smoothstep(0.2, uCrustAmt, n);
+        float pulse = 0.88 + 0.12 * sin(uTime*1.7 + vW.x*0.7 + vW.z*0.5);
+        vec3 glow = mix(uMid, uHot, heat * heat) * uInt * (0.45 + 0.55 * heat) * pulse;
+        float edge = smoothstep(uCrustAmt + 0.08, uCrustAmt + 0.02, n) * crust;
+        vec3 c = mix(glow, uCrust + uMid * edge * 0.6, crust);
+      #endif
         gl_FragColor = vec4(c, 1.0);
         #include <fog_fragment>
       }`,

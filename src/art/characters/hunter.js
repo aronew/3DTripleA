@@ -1,11 +1,13 @@
 // The Warden (player hunter) — procedural model, rig, clips (owner: B).
 import * as THREE from 'three';
 import { humanoidDefs, chainDefs } from './rig/skeleton.js';
-import { bbox, limb, lathe, ellipsoid, extrude, strip, xf, cyl } from './rig/geometry.js';
+import { bbox, limb, lathe, ellipsoid, extrude, strip, xf, cyl, cone, torus } from './rig/geometry.js';
 import { HumanoidRig } from './rig/humanoid.js';
 import { createWeaponModel } from './weapons.js';
 
 const D2R = Math.PI / 180;
+// back V-split of the cloak hem (angle a from +Z; back centre = +-PI) so the stride reads below it
+const hemNotch = (a) => { const d = Math.PI - Math.abs(a); return 0.2 * Math.max(0, 1 - d / 0.42); };
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export const HUNTER_P = { ankleY: 0.085, shin: 0.42, thigh: 0.43, hipW: 0.1, spine: 0.15, chest: 0.22, neck: 0.09, head: 0.1, shoulderW: 0.2, shoulderDrop: 0.05, upperArm: 0.29, foreArm: 0.26 };
@@ -18,7 +20,7 @@ function hunterDefs() {
   chainDefs(defs, 'cloakR', 'chest', [-0.2, 1.36, -0.13], [-0.04, -0.31, -0.05], 3);
   chainDefs(defs, 'tabF', 'hips', [0, 0.97, 0.15], [0, -0.22, 0.01], 2);
   chainDefs(defs, 'tabB', 'hips', [0, 0.97, -0.14], [0, -0.22, -0.01], 2);
-  chainDefs(defs, 'sash', 'hips', [-0.13, 0.97, 0.12], [-0.01, -0.17, 0.0], 2);
+  chainDefs(defs, 'sash', 'cloakB0', [0.12, 1.4, -0.3], [0.015, -0.21, -0.05], 3);
   return { defs, y };
 }
 
@@ -37,6 +39,7 @@ function buildHunter(sb, skel) {
     sb.add(xf(limb(0.1, [0.06, 0.066], [0.056, 0.06], { radial: 9, rings: 1 }), [sh.x, sh.y - 0.3, sh.z]), 'leatherDark', 'shin_' + s); // boot cuff
     sb.add(xf(bbox(0.1, 0.075, 0.25, 0.025), [ft.x, 0.04, ft.z + 0.05]), 'leatherDark', 'foot_' + s);
     sb.add(xf(bbox(0.104, 0.022, 0.26, 0.008), [ft.x, 0.011, ft.z + 0.05]), 'ironDark', 'foot_' + s);
+    sb.add(xf(bbox(0.106, 0.05, 0.07, 0.015), [ft.x, 0.045, ft.z + 0.15]), 'bronze', 'foot_' + s);
     sb.add(xf(bbox(0.08, 0.05, 0.06, 0.015), [ft.x + sx * 0.0, 0.07, ft.z - 0.06]), 'leatherDark', 'foot_' + s);
   }
   // --- pelvis / waist / belt / sash
@@ -46,11 +49,6 @@ function buildHunter(sb, skel) {
   sb.add(xf(limb(0.055, [0.168, 0.122], [0.168, 0.122], { radial: 14, rings: 1 }), [0, 1.02, 0]), 'leatherDark', 'hips');
   sb.add(xf(bbox(0.08, 0.06, 0.03, 0.01), [0, 0.995, 0.122]), 'bronze', 'hips');
   sb.add(xf(limb(0.075, [0.172, 0.13], [0.176, 0.13], { radial: 14, rings: 1 }), [0, 1.11, 0], [0, 0, -9]), 'sash', 'spine', { blend: [blendAt('hips', 'spine', [0, 1, 0], 0.05)] });
-  // sash tail (chain)
-  {
-    const g = xf(extrude([[-0.045, 0], [0.045, 0], [0.04, -0.36], [0, -0.42], [-0.04, -0.36]], 0.012, 0.003), [-0.135, 0.98, 0.115], [0, -25, 0]);
-    sb.add(g, 'sash', 'hips', { weights: (p) => { const h = (0.97 - p.y) / 0.17; return h < 0.1 ? [['hips', 1]] : h < 1 ? [['hips', 1 - h], ['sash0', h]] : h < 2 ? [['sash0', 2 - h], ['sash1', h - 1]] : [['sash1', 1]]; } });
-  }
   // --- tabard (front & back layered panels on chains)
   const tabW = (pre) => (p) => { const h = (0.97 - p.y) / 0.22; return h < 0 ? [['hips', 1]] : h < 1 ? [['hips', Math.max(0, 1 - h * 1.5)], [pre + '0', Math.min(1, h * 1.5)]] : h < 2 ? [[pre + '0', 2 - h], [pre + '1', h - 1]] : [[pre + '1', 1]]; };
   const panel = (w0, w1, len, notch) => extrude([[-w0 / 2, 0], [w0 / 2, 0], [w1 / 2, -len], [0, -len - notch], [-w1 / 2, -len]], 0.012, 0.004);
@@ -69,8 +67,10 @@ function buildHunter(sb, skel) {
   // neck
   sb.add(xf(limb(0.12, 0.055, 0.065, { radial: 8, rings: 1 }), [0, 1.55, 0]), 'leatherDark', 'neck', { blend: [blendAt('chest', 'neck', [0, 1, 0], 0.03)] });
   // --- mantle (short capelet over shoulders)
-  sb.add(xf(lathe([[0.07, 1.56], [0.15, 1.52], [0.24, 1.44], [0.29, 1.34], [0.3, 1.27]], 16), [0, 0, -0.01], [0, 0, 0], [1, 1, 0.72]), 'cloth', 'chest',
+  sb.add(xf(lathe([[0.07, 1.56], [0.16, 1.53], [0.28, 1.45], [0.35, 1.35], [0.37, 1.27]], 16), [0, 0, -0.01], [0, 0, 0], [1, 1, 0.72]), 'cloak', 'chest',
     { weights: (p) => { const ax = Math.abs(p.x); const w = 0.45 * sm(0.13, 0.27, ax) * sm(1.46, 1.3, p.y); const arm = p.x > 0 ? 'upperarm_l' : 'upperarm_r'; return [['chest', 1 - w], [arm, w]]; } });
+  // --- crimson scarf wrapped at the collar (reads from above)
+  sb.add(xf(torus(0.175, 0.045, 6, 18), [0, 1.49, -0.005], [90, 0, 0], [1, 0.8, 1]), 'sash', 'chest', { weights: (p) => [['chest', 0.7], ['neck', 0.3]] });
   // --- head: void face, eye slit, hood
   sb.add(xf(ellipsoid(0.085, 0.105, 0.095, 10, 8), [0, 1.63, 0.02]), 'void', 'head');
   sb.add(xf(bbox(0.1, 0.014, 0.02, 0.006), [0, 1.645, 0.1], [0, 0, 0]), 'glowCyan', 'head');
@@ -87,8 +87,11 @@ function buildHunter(sb, skel) {
       p.setXYZ(i, x * 0.148, yy * 0.165, z * 0.16);
     }
     g.computeVertexNormals();
-    sb.add(xf(g, [0, 1.655, 0.0]), 'cloth', 'head', { weights: (q) => { const w = sm(1.56, 1.46, q.y); return [['head', 1 - w], ['chest', w]]; } });
+    sb.add(xf(g, [0, 1.655, 0.0]), 'cloak', 'head', { weights: (q) => { const w = sm(1.56, 1.46, q.y); return [['head', 1 - w], ['chest', w]]; } });
   }
+  // thick cyan trim around the hood opening
+  { const pts = []; for (let k = 0; k <= 12; k++) { const th = -2.35 + (k / 12) * 4.7; pts.push([Math.sin(th) * 0.12, 1.665 + Math.cos(th) * 0.15, 0.105 + (1 - Math.cos(th)) * 0.03]); }
+    sb.add(strip(pts, 0.03, 0.012), 'runeCyan', 'head', { uv: false }); }
   // --- arms
   for (const s of ['l', 'r']) {
     const sx = s === 'l' ? 1 : -1; const ua = B['upperarm_' + s], fa = B['forearm_' + s], hd = B['hand_' + s];
@@ -106,26 +109,26 @@ function buildHunter(sb, skel) {
   {
     const ua = B.upperarm_r;
     for (let i = 0; i < 3; i++) {
-      const g = ellipsoid(0.13 - i * 0.012, 0.085, 0.12 - i * 0.01, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
-      xf(g, [ua.x - 0.025 - i * 0.012, ua.y + 0.05 - i * 0.065, ua.z], [0, 0, 16 + i * 8]);
+      const g = ellipsoid(0.18 - i * 0.015, 0.11, 0.165 - i * 0.012, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
+      xf(g, [ua.x - 0.06 - i * 0.02, ua.y + 0.07 - i * 0.075, ua.z], [0, 0, 18 + i * 9]);
       sb.add(g, i === 0 ? 'bronze' : 'bronzeDark', 'upperarm_r', { blend: [{ bone: 'clav_r', at: [ua.x, ua.y + 0.06, ua.z], dir: [0, -1, 0], len: 0.05 }] });
     }
     const ring = [];
     for (let k = 0; k <= 10; k++) { const a = -Math.PI * 0.55 + (k / 10) * Math.PI * 1.1; ring.push([ua.x - 0.05 - Math.abs(Math.sin(a)) * 0.0 + Math.cos(a) * 0.0 - 0.07, ua.y - 0.04 + 0, ua.z + Math.sin(a) * 0.1]); }
-    sb.add(strip([[ua.x - 0.13, ua.y + 0.02, ua.z - 0.08], [ua.x - 0.14, ua.y - 0.01, ua.z], [ua.x - 0.13, ua.y + 0.02, ua.z + 0.08]], 0.012, 0.012), 'runeCyan', 'upperarm_r', { uv: false });
-    sb.add(xf(bbox(0.05, 0.05, 0.05, 0.012), [ua.x - 0.07, ua.y + 0.12, ua.z], [0, 45, 30]), 'bronze', 'upperarm_r'); // finial
+    sb.add(strip([[ua.x - 0.19, ua.y + 0.0, ua.z - 0.13], [ua.x - 0.225, ua.y - 0.05, ua.z], [ua.x - 0.19, ua.y + 0.0, ua.z + 0.13]], 0.035, 0.02), 'runeCyan', 'upperarm_r', { uv: false });
+    sb.add(xf(cone(0.045, 0.16, 5), [ua.x - 0.12, ua.y + 0.2, ua.z], [0, 0, 30]), 'bronze', 'upperarm_r'); // finial
   }
   // left shoulder: smaller leather guard
-  sb.add(xf(ellipsoid(0.095, 0.06, 0.09, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.5), [B.upperarm_l.x + 0.02, B.upperarm_l.y + 0.03, 0], [0, 0, -18]), 'leatherDark', 'upperarm_l',
+  sb.add(xf(ellipsoid(0.13, 0.08, 0.12, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.5), [B.upperarm_l.x + 0.04, B.upperarm_l.y + 0.04, 0], [0, 0, -18]), 'leather', 'upperarm_l',
     { blend: [{ bone: 'clav_l', at: [B.upperarm_l.x, B.upperarm_l.y + 0.05, 0], dir: [0, -1, 0], len: 0.05 }] });
   // --- cloak (back drape) on chains, ragged hem + cyan rune hem line
   {
-    const prof = [[0.16, 1.5], [0.25, 1.4], [0.31, 1.22], [0.37, 0.98], [0.45, 0.72], [0.55, 0.44]];
+    const prof = [[0.16, 1.5], [0.27, 1.4], [0.33, 1.22], [0.4, 0.98], [0.47, 0.78], [0.55, 0.6]];
     const phi0 = 103 * D2R, phiL = 154 * D2R;
     const g = lathe(prof, 16, phi0, phiL); const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), yy = p.getY(i), z = p.getZ(i);
-      let ny = yy; if (yy < 0.46) { const a = Math.atan2(x, z); ny += 0.06 * Math.sin(a * 9) * Math.sin(a * 4 + 1); }
+      let ny = yy; if (yy < 0.62) { const a = Math.atan2(x, z); ny += 0.05 * Math.sin(a * 9) * Math.sin(a * 4 + 1) + hemNotch(a); }
       p.setXYZ(i, x, ny, z * 0.78 - 0.04);
     }
     g.computeVertexNormals();
@@ -148,17 +151,24 @@ function buildHunter(sb, skel) {
       const m = new Map(); for (const [n, w] of out) m.set(n, (m.get(n) || 0) + w);
       return [...m.entries()];
     };
-    sb.add(g, 'cloth', 'chest', { weights: cloakW });
+    sb.add(g, 'cloak', 'chest', { weights: cloakW });
     const hem = [];
-    for (let k = 0; k <= 24; k++) { const a = phi0 + (k / 24) * phiL; const r = 0.52, yy = 0.55; hem.push([Math.sin(a) * (r + 0.004), yy, Math.cos(a) * (r + 0.004) * 0.78 - 0.04]); }
-    sb.add(strip(hem, 0.02, 0.006), 'runeCyan', 'chest', { uv: false, weights: cloakW });
+    for (let k = 0; k <= 32; k++) { const a = phi0 + (k / 32) * phiL; const r = 0.545, yy = 0.66 + hemNotch(Math.atan2(Math.sin(a), Math.cos(a))); hem.push([Math.sin(a) * (r + 0.006), yy, Math.cos(a) * (r + 0.006) * 0.78 - 0.04]); }
+    sb.add(strip(hem, 0.07, 0.01), 'runeCyan', 'chest', { uv: false, weights: cloakW });
     const hem2 = hem.map(([x, yy, z]) => [x * 0.86, 0.95, (z + 0.04) * 0.86 - 0.04]);
-    sb.add(strip(hem2, 0.01, 0.006), 'runeCyan', 'chest', { uv: false, weights: cloakW });
+    sb.add(strip(hem2, 0.03, 0.008), 'runeCyan', 'chest', { uv: false, weights: cloakW });
     // back rune: vertical glyph line + chevron down the cloak centre (reads from behind at gameplay distance)
-    const backZ = (y) => { const r = y > 1.22 ? 0.31 : y > 0.98 ? 0.37 - (y - 0.98) * 0.25 : 0.43 - (y - 0.72) * 0.23; return -r * 0.78 - 0.04 - 0.006; };
-    const pts = []; for (let k = 0; k <= 6; k++) { const yy = 1.3 - k * 0.11; pts.push([0, yy, backZ(yy)]); }
-    sb.add(strip(pts, 0.024, 0.006), 'runeCyan', 'chest', { uv: false, weights: cloakW });
-    sb.add(strip([[-0.12, 1.08, backZ(1.08)], [0, 0.98, backZ(0.98)], [0.12, 1.08, backZ(1.08)]], 0.018, 0.006), 'runeCyan', 'chest', { uv: false, weights: cloakW });
+    const backZ = (y) => { const r = y > 1.22 ? 0.33 : y > 0.98 ? 0.4 - (y - 0.98) * 0.29 : 0.47 - (y - 0.78) * 0.35; return -r * 0.78 - 0.04 - 0.008; };
+    const pts = []; for (let k = 0; k <= 5; k++) { const yy = 1.32 - k * 0.11; pts.push([0, yy, backZ(yy)]); }
+    sb.add(strip(pts, 0.06, 0.01), 'runeCyan', 'chest', { uv: false, weights: cloakW });
+    sb.add(strip([[-0.15, 1.12, backZ(1.12)], [0, 1.0, backZ(1.0)], [0.15, 1.12, backZ(1.12)]], 0.05, 0.01), 'runeCyan', 'chest', { uv: false, weights: cloakW });
+    // crimson sash tail riding the back cloak (chain parented to cloakB0)
+    {
+      const y0 = 1.4, len = 0.66; const tail = extrude([[-0.06, 0], [0.06, 0], [0.055, -len], [0, -len - 0.08], [-0.055, -len]], 0.012, 0.004);
+      const tp = tail.attributes.position; for (let i = 0; i < tp.count; i++) { const yy = y0 + tp.getY(i); tp.setXYZ(i, 0.12 + tp.getX(i) + (y0 - yy) * 0.07, yy, backZ(Math.max(0.62, yy)) - 0.03 + tp.getZ(i)); }
+      tail.computeVertexNormals();
+      sb.add(tail, 'sash', 'chest', { weights: (p) => { const h = (1.4 - p.y) / 0.21; return h < 0.2 ? [['cloakB0', 1]] : h < 1 ? [['cloakB0', 1 - h], ['sash0', h]] : h < 2 ? [['sash0', 2 - h], ['sash1', h - 1]] : h < 3 ? [['sash1', 3 - h], ['sash2', h - 2]] : [['sash2', 1]]; } });
+    }
     // clasp
     sb.add(xf(bbox(0.06, 0.06, 0.03, 0.012), [0.16, 1.43, 0.08], [0, 30, 45]), 'bronze', 'chest');
   }
@@ -173,7 +183,7 @@ const STANCE = {
   pelvis: [0, -0.06, 0], fl: [0.15, 0, 0.12], fr: [-0.14, 0, -0.1],
   w: [-20, 0.32, 0.95, 42, 50, 20], lh: 1, ww: 1, aux: [0, 0, 0, 0],
 };
-const RUN = { hips: [0, 0, 0], spine: [8, 0, 0], chest: [6, 0, 0], neck: [-6, 0, 0], head: [-6, 0, 0], upperarm_l: [0, 0, 10], forearm_l: [-30, 0, 0], pelvis: [0, -0.07, 0], w: [-86, 0.3, 0.92, 86, -62, 0], lh: 0 };
+const RUN = { hips: [0, 0, 0], spine: [10, 0, 0], chest: [6, 0, 0], neck: [-8, 0, 0], head: [-6, 0, 0], upperarm_l: [0, 0, 12], forearm_l: [-40, 0, 0], pelvis: [0, -0.07, 0], w: [-78, 0.3, 1.24, 60, -55, 0], lh: 0 };
 
 const GL = 'glaive';
 const CLIPS = {
@@ -347,8 +357,8 @@ export function createHunter(opts = {}) {
     defs, height: 1.8, radius: 0.4, build: buildHunter, poseBones: POSE_BONES, stance: STANCE, run: RUN, runSpeed: 6.5,
     clips: CLIPS, aliases: { heavy_charge: 'heavy', heavy_release: 'heavy', charge: 'heavy', hammer_special: 'special', glaive_light1: 'light1', glaive_light2: 'light2', glaive_light3: 'light3', glaive_heavy: 'heavy' },
     extraClipNames: ['turn', 'start', 'stop', 'strafe'],
-    gait: { lift: 0.17, stanceW: 0.12, maxContact: 0.8, cycle: [1.1, 0.6], bob: 0.04 },
-    armSwing: 0.6,
+    gait: { lift: 0.24, stanceW: 0.13, maxContact: 0.8, cycle: [1.1, 0.62], bob: 0.06 },
+    armSwing: 0.95, twist: 2.0,
     weapon: { gripOffset: 0.085, lhGrip: 0.34 },
     sockets: {
       hand_r: { bone: 'hand_r', pos: [0, -0.085, 0], rot: [90, 0, 0] },
@@ -365,7 +375,7 @@ export function createHunter(opts = {}) {
       { name: 'cloakR', bones: ['cloakR0', 'cloakR1', 'cloakR2'], out: [-0.8, -0.6], k: 75, c: 9, drag: 0.05, inertia: 0.05, flare: 0.06, flareTurn: 0.1, wind: 0.04, phase: 2.1 },
       { name: 'tabF', bones: ['tabF0', 'tabF1'], out: [0, 1], k: 110, c: 12, drag: 0.05, inertia: 0.03, flare: 0, wind: 0.02, phase: 0.7, max: [0.8, 0.5] },
       { name: 'tabB', bones: ['tabB0', 'tabB1'], out: [0, -1], k: 110, c: 12, drag: 0.06, inertia: 0.03, flare: 0, wind: 0.02, phase: 1.9 },
-      { name: 'sash', bones: ['sash0', 'sash1'], out: [-1, 0.3], k: 60, c: 6, drag: 0.08, inertia: 0.06, flare: 0.03, wind: 0.05, phase: 2.7 },
+      { name: 'sash', bones: ['sash0', 'sash1', 'sash2'], out: [0, -1], k: 55, c: 6, drag: 0.07, inertia: 0.07, flare: 0.03, wind: 0.06, phase: 2.7, min: [0, -0.6] },
     ],
     constrain: constrainCloth,
     init(r) {
@@ -390,7 +400,7 @@ function constrainCloth(rig) {
   const F = rig.final, bi = rig.layout.bi;
   const pitch = F[bi.hips] + F[bi.spine] + F[bi.chest], roll = F[bi.hips + 2] + F[bi.spine + 2] + F[bi.chest + 2];
   for (const n of ['cloakB', 'cloakL', 'cloakR']) { const c = rig.chainByName[n]; c.biasX = -pitch * 0.85; c.biasZ = -roll * 0.7; }
-  for (const n of ['tabF', 'tabB', 'sash']) { const c = rig.chainByName[n]; c.biasX = -F[bi.hips] * 0.9; c.biasZ = -F[bi.hips + 2] * 0.8; }
+  for (const n of ['tabF', 'tabB']) { const c = rig.chainByName[n]; c.biasX = -F[bi.hips] * 0.9; c.biasZ = -F[bi.hips + 2] * 0.8; }
   const kz = Math.max(rig.kneeL.z, rig.kneeR.z), kzb = Math.min(rig.kneeL.z, rig.kneeR.z, rig.footLocal[0].z, rig.footLocal[1].z);
   const hipsPitch = rig.final[rig.layout.bi.hips];
   const tf = rig.chainByName.tabF; if (tf) { const need = Math.atan2(Math.max(0, kz + 0.1 - 0.15), 0.4) + Math.max(0, hipsPitch); tf.minX[0] = -10; tf.maxX[0] = Math.min(10, -need * 0.9); }

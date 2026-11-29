@@ -165,6 +165,28 @@ const RECIPES = {
     const l = tone * (0.6 + 0.4 * s) - grime * 0.2 + rivet * 0.05;
     o.r = l; o.g = l; o.b = l * 1.03; o.rough = 0.45 + m * 0.2 + grime * 0.25; o.metal = 0.9;
   }),
+  // Ashlar masonry for wall faces: 0.5 m courses of 1 m blocks (running bond), chamfered joints, per-block tone shift.
+  // Mapped with world UVs: on vertical faces u=horizontal, v=height; on tops it reads as laid blocks (distinct from floor slabs).
+  masonry: (size) => buildSurface(size, 6, (u, v, o) => {
+    const rows = 8, cols = 4; const ry = v * rows, row = Math.floor(ry); const rx = u * cols + (row % 2) * 0.5; const col = Math.floor(rx);
+    const fx = rx - col, fy = ry - row; const id = hash2(((col % cols) + cols) % cols, row, 91);
+    const e = Math.min(fx * 2.0, (1 - fx) * 2.0, fy, 1 - fy); const joint = smooth(0.0, 0.06, e); const bev = smooth(0.0, 0.16, e);
+    const m = fbm(u, v, 3, 4, 93), d = fbm(u, v, 24, 3, 94); const chip = smooth(0.62, 0.75, fbm(u, v, 12, 3, 95)) * (1 - bev);
+    o.h = bev * 1.4 + m * 0.6 + d * 0.25 - chip * 0.6 + (id - 0.5) * 0.3;
+    const l = (0.72 + (id - 0.5) * 0.2 + (m - 0.5) * 0.16 + (d - 0.5) * 0.06) * (0.45 + 0.55 * joint) - chip * 0.08;
+    o.r = l; o.g = l; o.b = l * 1.02; o.rough = 0.86 + (d - 0.5) * 0.1 + (1 - joint) * 0.1;
+  }),
+  // Wall capstones: one 2x2 m cap per grid cell — raised bevelled rim, recessed carved panel with a lozenge motif.
+  // Aligned to the 2 m world grid (texture = 4 m = 2x2 cells); reads clearly different from walkable floor from above.
+  capstone: (size) => buildSurface(size, 7, (u, v, o) => {
+    const cx = (u * 2) % 1, cy = (v * 2) % 1; const e = Math.min(cx, 1 - cx, cy, 1 - cy);
+    const rim = smooth(0.0, 0.02, e) * (1 - smooth(0.075, 0.095, e)); const inner = smooth(0.09, 0.11, e);
+    const dx = Math.abs(cx - 0.5), dy = Math.abs(cy - 0.5); const lz = dx + dy; const loz = smooth(0.3, 0.31, lz) * (1 - smooth(0.33, 0.34, lz)) + smooth(0.14, 0.15, lz) * (1 - smooth(0.17, 0.18, lz));
+    const m = fbm(u, v, 3, 4, 101), d = fbm(u, v, 24, 3, 102); const cell = hash2(Math.floor(u * 2), Math.floor(v * 2), 103);
+    o.h = rim * 1.3 + inner * 0.5 - loz * 0.8 + m * 0.5 + d * 0.2;
+    const l = (0.55 + rim * 0.32 + inner * 0.1 - loz * 0.12 + (m - 0.5) * 0.14 + (cell - 0.5) * 0.08) * smooth(0.0, 0.015, e);
+    o.r = l; o.g = l; o.b = l * 1.02; o.rough = 0.8 - rim * 0.15 + (d - 0.5) * 0.1; o.em = loz;
+  }, true),
   // Gold leaf over void stone: flaked coverage with chipped edges (albedo is final colour).
   gold: (size) => buildSurface(size, 4, (u, v, o) => {
     const w = worley(u, v, 9, 61); const cov = smooth(0.42, 0.48, fbm(u, v, 5, 4, 62) + (w[2] - 0.5) * 0.25);

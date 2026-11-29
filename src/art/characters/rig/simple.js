@@ -36,7 +36,7 @@ export class SimpleRig extends CharacterRig {
   /** Canonical action name for a gameplay action name. */
   canon(name) { if (!name) return null; if (this.clips.includes(name)) return name; return this.aliases[name] || null; }
   update(dt, state = {}) {
-    dt = Math.min(Math.max(dt || 0, 0), 0.1); this.time += dt;
+    dt = Math.min(Math.max(dt || 0, 0), 0.1); this.time += dt; if (this._flash) this._applyFlash();
     this.root.updateWorldMatrix(true, false);
     const m = this.root.matrixWorld; _p.setFromMatrixPosition(m); _q.setFromRotationMatrix(m); _e.setFromQuaternion(_q, 'YXZ');
     if (this.prev && dt > 0) {

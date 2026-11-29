@@ -47,7 +47,7 @@ function createHusk() {
     sb.add(xf(limb(0.36, [0.19, 0.15], [0.15, 0.12], { radial: 10, rings: 3, bulge: 0.12 }), [0, 1.33, 0.0]), 'iron', 'chest', { blend: [{ bone: 'spine', at: [0, 1.06, 0], dir: [0, 1, 0], len: 0.08 }] });
     // machinery hump on the back with vents
     sb.add(xf(ellipsoid(0.2, 0.17, 0.16, 10, 7), [0, 1.3, -0.15]), 'obsidian', 'chest');
-    for (const x of [-0.07, 0, 0.07]) sb.add(xf(bbox(0.025, 0.03, 0.18, 0.008), [x, 1.46, -0.15], [20, 0, 0]), 'glowOrange', 'chest');
+    for (const x of [-0.07, 0, 0.07]) sb.add(xf(bbox(0.025, 0.03, 0.18, 0.008), [x, 1.46, -0.15], [20, 0, 0]), 'glowThreat', 'chest');
     sb.add(xf(cyl(0.035, 0.045, 0.22, 6), [0.1, 1.46, -0.24], [-30, 0, 15]), 'ironDark', 'chest');
     sb.add(xf(cyl(0.035, 0.045, 0.18, 6), [-0.1, 1.44, -0.25], [-36, 0, -15]), 'ironDark', 'chest');
     // head: forward skull plate, mandibles, crimson eye cluster
@@ -129,7 +129,7 @@ function createBrute() {
       const sx = s === 'l' ? 1 : -1; const ua = B['upperarm_' + s];
       sb.add(xf(ellipsoid(0.26, 0.2, 0.26, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), [ua.x + sx * 0.02, ua.y + 0.08, ua.z]), 'obsidian', 'upperarm_' + s, { blend: [{ bone: 'chest', at: [ua.x, ua.y + 0.15, 0], dir: [0, -1, 0], len: 0.1 }] });
       sb.add(xf(bbox(0.1, 0.24, 0.1, 0.03), [ua.x + sx * 0.12, ua.y + 0.24, ua.z - 0.05], [0, 0, sx * -20]), 'bronzeDark', 'upperarm_' + s);
-      sb.add(xf(bbox(0.02, 0.18, 0.2, 0.006), [ua.x + sx * 0.25, ua.y + 0.02, ua.z]), 'glowOrange', 'upperarm_' + s);
+      sb.add(xf(bbox(0.02, 0.18, 0.2, 0.006), [ua.x + sx * 0.25, ua.y + 0.02, ua.z]), 'glowThreat', 'upperarm_' + s);
       // fists: big block knuckles
       const hd = B['hand_' + s];
       sb.add(xf(bbox(0.24, 0.24, 0.26, 0.06), [hd.x, hd.y - 0.1, hd.z + 0.02]), 'obsidian', 'hand_' + s);
@@ -138,9 +138,9 @@ function createBrute() {
     }
     sb.add(xf(bbox(0.5, 0.42, 0.22, 0.06), [0, 1.98, -0.24], [-10, 0, 0]), 'obsidian', 'chest');
     for (const x of [-0.12, 0.12]) sb.add(xf(cyl(0.06, 0.08, 0.34, 6), [x, 2.26, -0.34], [-25, 0, 0]), 'ironDark', 'chest');
-    for (const x of [-0.12, 0.12]) sb.add(xf(cyl(0.05, 0.05, 0.02, 6), [x, 2.42, -0.42], [-25, 0, 0]), 'glowOrange', 'chest');
-    sb.add(strip([[-0.3, 2.2, 0.27], [-0.12, 1.95, 0.33], [0.05, 2.05, 0.33], [0.25, 1.8, 0.27]], 0.03, 0.02), 'glowOrange', 'chest', { uv: false });
-    sb.add(strip([[-0.22, 1.72, 0.28], [0.0, 1.62, 0.3], [0.2, 1.7, 0.28]], 0.025, 0.02), 'glowOrange', 'chest', { uv: false });
+    for (const x of [-0.12, 0.12]) sb.add(xf(cyl(0.05, 0.05, 0.02, 6), [x, 2.42, -0.42], [-25, 0, 0]), 'glowThreat', 'chest');
+    sb.add(strip([[-0.3, 2.2, 0.27], [-0.12, 1.95, 0.33], [0.05, 2.05, 0.33], [0.25, 1.8, 0.27]], 0.03, 0.02), 'glowThreat', 'chest', { uv: false });
+    sb.add(strip([[-0.22, 1.72, 0.28], [0.0, 1.62, 0.3], [0.2, 1.7, 0.28]], 0.025, 0.02), 'glowThreat', 'chest', { uv: false });
     // head: small helm sunk between shoulders, crimson visor
     const H = B.head;
     sb.add(xf(bbox(0.24, 0.22, 0.24, 0.06), [0, H.y + 0.06, H.z]), 'iron', 'head');
@@ -311,7 +311,7 @@ function createSpitter() {
     const hp = hood.attributes.position; for (let i = 0; i < hp.count; i++) { const y = hp.getY(i), z = hp.getZ(i); if (y > 0.05) hp.setZ(i, z - y * 0.5); }
     hood.computeVertexNormals(); sb.add(xf(hood, [0, 1.72, 0.04]), 'cloth', 'head');
     sb.add(xf(ellipsoid(0.08, 0.1, 0.08, 8, 6), [0, 1.7, 0.08]), 'void', 'head');
-    for (const x of [-0.035, 0.035]) sb.add(xf(ellipsoid(0.016, 0.012, 0.01, 6, 4), [x, 1.72, 0.155]), 'glowOrange', 'head');
+    for (const x of [-0.035, 0.035]) sb.add(xf(ellipsoid(0.016, 0.012, 0.01, 6, 4), [x, 1.72, 0.155]), 'glowThreat', 'head');
     // crystal core + bronze ribcage
     const oct = new THREE.OctahedronGeometry(0.11, 0); oct.scale(0.8, 1.4, 0.8); sb.add(xf(oct, [0, 1.4, 0.12]), 'crystal', 'core');
     sb.add(xf(ellipsoid(0.15, 0.2, 0.08, 8, 6), [0, 1.38, -0.02]), 'void', 'chest');
@@ -319,7 +319,7 @@ function createSpitter() {
     sb.add(xf(bbox(0.03, 0.34, 0.03, 0.01), [0, 1.38, 0.24]), 'bronzeDark', 'chest');
     // halo
     sb.add(xf(torus(0.24, 0.018, 4, 20), [0, 1.76, -0.14], [12, 0, 0]), 'bronze', 'chest');
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; sb.add(xf(cone(0.025, 0.08, 4), [Math.cos(a) * 0.27, 1.76 + Math.sin(a) * 0.27, -0.14 - Math.sin(a) * 0.05], [0, 0, a / Math.PI * 180 - 90]), 'glowOrange', 'chest'); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; sb.add(xf(cone(0.025, 0.08, 4), [Math.cos(a) * 0.27, 1.76 + Math.sin(a) * 0.27, -0.14 - Math.sin(a) * 0.05], [0, 0, a / Math.PI * 180 - 90]), 'glowThreat', 'chest'); }
     // arms: thin, long claws
     for (const s of ['l', 'r']) {
       const sx = s === 'l' ? 1 : -1;
@@ -405,7 +405,7 @@ function createSwarmling() {
     sb.add(xf(ellipsoid(0.08, 0.07, 0.08, 8, 6), [0, 0.35, 0.2]), 'chitin', 'head');
     for (const sx of [-1, 1]) { sb.add(segment([sx * 0.04, 0.32, 0.25], [sx * 0.015, 0.27, 0.34], 0.02, 0.004, { radial: 4, rings: 1 }), 'bronze', 'head'); sb.add(xf(ellipsoid(0.018, 0.018, 0.012, 5, 4), [sx * 0.035, 0.38, 0.27]), 'glowCrimson', 'head'); }
     // ember sac with chitin bands
-    sb.add(xf(ellipsoid(0.17, 0.15, 0.2, 12, 9), [0, 0.38, -0.16]), 'glowOrange', 'sac');
+    sb.add(xf(ellipsoid(0.17, 0.15, 0.2, 12, 9), [0, 0.38, -0.16]), 'glowThreatHot', 'sac');
     for (let i = 0; i < 3; i++) sb.add(xf(torus(0.165 - Math.abs(i - 1) * 0.03, 0.02, 4, 14), [0, 0.38, -0.08 - i * 0.08], [0, 0, 0], [1, 0.9, 1]), 'chitin', 'sac');
     sb.add(xf(ellipsoid(0.14, 0.06, 0.18, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.45), [0, 0.43, -0.15]), 'chitin', 'sac');
     for (const [n, sx, z] of LEGS) {
@@ -418,7 +418,7 @@ function createSwarmling() {
     defs, build, height: 0.6, radius: 0.32, rimColor: ENEMY_RIM, deathDur: 0.6,
     sockets: { hand_r: { bone: 'head', pos: [0, -0.04, 0.1] }, hand_l: { bone: 'head', pos: [0, -0.04, 0.1] }, back: { bone: 'sac', pos: [0, 0.12, -0.05] }, head: { bone: 'head', pos: [0, 0.08, 0] }, chest: { bone: 'sac', pos: [0, 0, 0] } },
     clips: ['explode', 'attack', 'spawn'], aliases: { burn: 'explode', bite: 'attack', leap: 'attack' }, phases: { explode: [0.92, 0.99], attack: [0.5, 0.7] },
-    init(r) { r.sacMat = r.mats.get('glowOrange'); r.sacBase = r.sacMat.emissiveIntensity; r.legPhase = 0; },
+    init(r) { r.sacMat = r.mats.get('glowThreatHot'); r.sacBase = r.sacMat.emissiveIntensity; r.legPhase = 0; },
     animate(r, dt, st, A) {
       const b = r.bones, t = r.time, BP = r.skel.bindPos; const spd = r.speedS;
       r.legPhase += dt * (2 + spd * 2.6);

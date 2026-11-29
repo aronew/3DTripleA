@@ -33,7 +33,7 @@ function createAnvilSovereign() {
     sb.add(xf(limb(0.7, [0.75, 0.55], [0.7, 0.5], { radial: 14, rings: 2 }), [0, 3.0, 0]), 'ironDark', 'hips', { blend: [bl('spine', 'spine', [0, 1, 0], 0.15)] });
     sb.add(xf(limb(1.45, [1.05, 0.72], [0.72, 0.56], { radial: 16, rings: 4, bulge: 0.08 }), [0, 4.45, 0.0]), 'obsidian', 'chest', { blend: [bl('spine', 'chest', [0, 1, 0], 0.2)] });
     // molten furnace grille (chest)
-    sb.add(xf(extrude([[-0.38, 0.4], [0.38, 0.4], [0.44, -0.2], [0, -0.55], [-0.44, -0.2]], 0.08, 0.02), [0, 3.72, 0.68], [-8, 0, 0]), 'glowOrange', 'chest');
+    sb.add(xf(extrude([[-0.38, 0.4], [0.38, 0.4], [0.44, -0.2], [0, -0.55], [-0.44, -0.2]], 0.08, 0.02), [0, 3.72, 0.68], [-8, 0, 0]), 'glowThreat', 'chest');
     for (let i = -2; i <= 2; i++) sb.add(xf(bbox(0.07, 0.95, 0.1, 0.02), [i * 0.17, 3.68, 0.74], [-8, 0, 0]), 'bronzeDark', 'chest');
     sb.add(xf(torus(0.6, 0.07, 6, 18, Math.PI), [0, 3.85, 0.62], [0, 0, 0], [1, 0.9, 1]), 'bronze', 'chest');
     // shoulders: massive bronze pauldrons with crimson runes, chimneys on the back
@@ -42,7 +42,7 @@ function createAnvilSovereign() {
       for (let i = 0; i < 3; i++) sb.add(xf(ellipsoid(0.62 - i * 0.06, 0.38, 0.58 - i * 0.05, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.52), [ua.x + sx * (0.05 + i * 0.04), ua.y + 0.25 - i * 0.24, ua.z], [0, 0, sx * -(12 + i * 8)]), i === 0 ? 'bronze' : 'bronzeDark', 'upperarm_' + s, { blend: [{ bone: 'chest', at: [ua.x, ua.y + 0.35, 0], dir: [0, -1, 0], len: 0.2 }] });
       sb.add(xf(strip([[ua.x + sx * 0.55, ua.y + 0.25, -0.3], [ua.x + sx * 0.62, ua.y + 0.15, 0], [ua.x + sx * 0.55, ua.y + 0.25, 0.3]], 0.06, 0.04)), 'glowCrimson', 'upperarm_' + s, { uv: false });
       sb.add(xf(cyl(0.14, 0.18, 1.1, 8), [sx * 0.42, 4.9, -0.55], [-12, 0, sx * -8]), 'ironDark', 'chest');
-      sb.add(xf(cyl(0.12, 0.12, 0.04, 8), [sx * 0.46, 5.45, -0.67], [-12, 0, sx * -8]), 'glowOrange', 'chest');
+      sb.add(xf(cyl(0.12, 0.12, 0.04, 8), [sx * 0.46, 5.45, -0.67], [-12, 0, sx * -8]), 'glowThreat', 'chest');
       // arms
       const fa = B['forearm_' + s], hd = B['hand_' + s];
       sb.add(segment([ua.x, ua.y + 0.05, ua.z], fa.toArray(), 0.3, 0.26, { radial: 10, rings: 3, bulge: 0.1 }), 'ironDark', 'upperarm_' + s, { blend: [bl('forearm_' + s, 'forearm_' + s, [0, 1, 0], 0.12)] });
@@ -54,14 +54,14 @@ function createAnvilSovereign() {
     sb.add(xf(bbox(0.6, 0.5, 0.95, 0.07, 2), [hr.x, hr.y - 0.4, hr.z + 0.1]), 'iron', 'hand_r');
     sb.add(xf(extrude([[-0.3, 0.25], [0.3, 0.25], [0.55, 0.05], [0.3, -0.25], [-0.3, -0.25]], 0.55, 0.03), [hr.x, hr.y - 0.75, hr.z + 0.15], [0, 90, 0]), 'obsidian', 'hand_r');
     sb.add(xf(bbox(0.64, 0.1, 0.97, 0.02), [hr.x, hr.y - 0.25, hr.z + 0.1]), 'bronze', 'hand_r');
-    sb.add(xf(bbox(0.62, 0.05, 0.5, 0.01), [hr.x, hr.y - 1.0, hr.z + 0.15]), 'glowOrange', 'hand_r');
+    sb.add(xf(bbox(0.62, 0.05, 0.5, 0.01), [hr.x, hr.y - 1.0, hr.z + 0.15]), 'glowThreat', 'hand_r');
     // left: claw + censer on a chain
     const hl = B.hand_l;
     sb.add(xf(bbox(0.42, 0.36, 0.42, 0.08), [hl.x, hl.y - 0.15, hl.z]), 'obsidian', 'hand_l');
     for (let i = -1; i <= 1; i++) sb.add(segment([hl.x + 0.05, hl.y - 0.3, hl.z + i * 0.13], [hl.x + 0.15, hl.y - 0.75, hl.z + 0.15 + i * 0.18], 0.07, 0.015, { radial: 5, rings: 2 }), 'bronze', 'hand_l');
     for (let i = 0; i < 4; i++) sb.add(xf(torus(0.05, 0.015, 4, 8), [1.12, 1.9 - i * 0.18, 0.2], [0, i % 2 ? 90 : 0, 0]), 'bronzeDark', 'hand_l', { weights: (p) => { const h = (1.95 - p.y) / 0.35; return h < 1 ? [['ch0', 1]] : [['ch0', Math.max(0, 2 - h)], ['ch1', Math.min(1, h - 1)]]; } });
     sb.add(xf(lathe([[0.02, 1.25], [0.2, 1.3], [0.24, 1.42], [0.18, 1.52], [0.06, 1.56]], 10), [1.12, 0, 0.2]), 'bronze', 'hand_l', { weights: () => [['ch1', 1]] });
-    sb.add(xf(ellipsoid(0.15, 0.06, 0.15, 8, 4), [1.12, 1.42, 0.2]), 'glowOrange', 'hand_l', { weights: () => [['ch1', 1]] });
+    sb.add(xf(ellipsoid(0.15, 0.06, 0.15, 8, 4), [1.12, 1.42, 0.2]), 'glowThreat', 'hand_l', { weights: () => [['ch1', 1]] });
     // head: anvil mitre crown, crimson eye slit
     const H = B.head;
     sb.add(xf(bbox(0.55, 0.5, 0.5, 0.1, 2), [0, H.y + 0.2, H.z]), 'iron', 'head');
@@ -69,7 +69,7 @@ function createAnvilSovereign() {
     sb.add(xf(extrude([[-0.55, 0], [0.55, 0], [0.85, 0.25], [0.5, 0.45], [-0.5, 0.45], [-0.85, 0.25]], 0.5, 0.04), [0, H.y + 0.45, H.z - 0.02]), 'obsidian', 'head');
     sb.add(xf(bbox(1.2, 0.08, 0.52, 0.02), [0, H.y + 0.9, H.z - 0.02]), 'bronze', 'head');
     sb.add(xf(cone(0.18, 0.55, 4), [0, H.y + 1.2, H.z - 0.02], [0, 45, 0]), 'bronze', 'head');
-    sb.add(xf(bbox(0.08, 0.3, 0.52, 0.02), [0, H.y + 0.62, H.z + 0.0]), 'glowOrange', 'head');
+    sb.add(xf(bbox(0.08, 0.3, 0.52, 0.02), [0, H.y + 0.62, H.z + 0.0]), 'glowThreat', 'head');
     sb.add(xf(limb(0.35, 0.3, 0.38, { radial: 10, rings: 1 }), [0, B.neck.y + 0.2, B.neck.z]), 'ironDark', 'neck', { blend: [bl('chest', 'neck', [0, 1, 0], 0.08)] });
     // priest robe skirt (cloth, crimson trim), weighted to 4 chains by angle and height
     const skirt = lathe([[0.82, 2.95], [0.95, 2.4], [1.12, 1.6], [1.3, 0.85], [1.4, 0.3]], 20);
@@ -89,7 +89,7 @@ function createAnvilSovereign() {
     const hem = []; for (let k = 0; k <= 40; k++) { const a = (k / 40) * Math.PI * 2; hem.push([Math.sin(a) * 1.33, 0.75, Math.cos(a) * 1.33]); }
     sb.add(strip(hem, 0.1, 0.02), 'crimson', 'hips', { uv: false, weights: skW });
     sb.add(xf(extrude([[-0.3, 0], [0.3, 0], [0.26, -2.4], [0, -2.6], [-0.26, -2.4]], 0.03, 0.01), [0, 2.95, 0.95], [-7, 0, 0]), 'crimson', 'hips', { weights: skW });
-    sb.add(xf(strip([[0, 2.85, 1.0], [0, 0.6, 1.3]], 0.06, 0.05)), 'glowOrange', 'hips', { uv: false, weights: skW });
+    sb.add(xf(strip([[0, 2.85, 1.0], [0, 0.6, 1.3]], 0.06, 0.05)), 'glowThreat', 'hips', { uv: false, weights: skW });
     sb.add(xf(limb(0.2, [0.86, 0.6], [0.86, 0.6], { radial: 16, rings: 1 }), [0, 3.05, 0]), 'bronzeDark', 'hips');
   };
   const STANCE = { hips: [4, 0, 0], spine: [8, 0, 0], chest: [8, 0, 0], neck: [-8, 0, 0], head: [-6, 0, 0], upperarm_l: [-8, 0, 16], forearm_l: [-26, 0, 0], upperarm_r: [-10, 0, -14], forearm_r: [-20, 0, 0], hand_l: [0, 0, 0], hand_r: [0, 0, 0], pelvis: [0, -0.15, 0], fl: [0.55, 0, 0.18], fr: [-0.55, 0, -0.12] };
@@ -157,7 +157,7 @@ function createAnvilSovereign() {
         { t: 1, e: 'io' },
       ] },
     },
-    init(r) { r.furnace = r.mats.get('glowOrange'); r.furnaceBase = r.furnace.emissiveIntensity; r.eye = r.mats.get('glowCrimson'); r.eyeBase = r.eye.emissiveIntensity; },
+    init(r) { r.furnace = r.mats.get('glowThreat'); r.furnaceBase = r.furnace.emissiveIntensity; r.eye = r.mats.get('glowCrimson'); r.eyeBase = r.eye.emissiveIntensity; },
   });
   rig.onAfterPose = function (Pz, state) {
     const g = Pz[this.layout.AUX + 1]; const dead = state.dead ? Math.max(0, 1 - this.deathTimer / 2.5) : 1;

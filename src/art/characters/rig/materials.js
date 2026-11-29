@@ -17,10 +17,12 @@ export const PALETTE = {
 /** Material specs. tex = surface texture kind, uv = texture tiles per metre multiplier. */
 export const MAT_SPECS = {
   cloth: { color: 0x5a5f6c, rough: 0.92, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
+  // Warden cloak: cool slate-blue, a full value step above the warm dark floors (player identity = cool hues)
+  cloak: { color: 0x6a86a3, rough: 0.88, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
   clothLight: { color: 0x55524c, rough: 0.9, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
   crimson: { color: 0x8e1b2a, rough: 0.85, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
   sash: { color: 0xa81f31, rough: 0.8, metal: 0, tex: 'cloth', side: THREE.DoubleSide, emissive: PALETTE.crimson, ei: 1.6, emissiveMapFromAlbedo: true },
-  leather: { color: 0x5e4635, rough: 0.6, metal: 0, tex: 'leather' },
+  leather: { color: 0x6e5240, rough: 0.6, metal: 0, tex: 'leather' },
   leatherDark: { color: 0x3a2f28, rough: 0.65, metal: 0, tex: 'leather' },
   bronze: { color: 0xc09058, rough: 0.38, metal: 0.45, tex: 'metal' },
   bronzeDark: { color: 0x8a6a48, rough: 0.45, metal: 0.45, tex: 'metal' },
@@ -35,12 +37,16 @@ export const MAT_SPECS = {
   runeCyan: { color: 0x0a2a33, emissive: PALETTE.cyan, ei: 4.0, rough: 0.4, metal: 0, rune: true, rim: 0 },
   glowCyan: { color: 0x000000, emissive: PALETTE.cyan, ei: 4.0, rough: 0.5, metal: 0, rim: 0 },
   glowOrange: { color: 0x1a0800, emissive: PALETTE.orange, ei: 4, rough: 0.5, metal: 0, rim: 0 },
-  glowCrimson: { color: 0x1a0204, emissive: PALETTE.crimson, ei: 4, rough: 0.5, metal: 0, rim: 0 },
+  glowCrimson: { color: 0x1a0204, emissive: 0xff1a30, ei: 5, rough: 0.5, metal: 0, rim: 0 },
+  // enemy threat family: hot red / crimson-magenta, distinct from hazard orange (lava, braziers) and player cyan
+  glowThreat: { color: 0x200004, emissive: 0xff2a3c, ei: 4.2, rough: 0.5, metal: 0, rim: 0 },
+  glowThreatHot: { color: 0x200008, emissive: 0xff3a5a, ei: 5.5, rough: 0.4, metal: 0, rim: 0 },
   moltenEdge: { color: 0x2a0c00, emissive: 0xff8a2a, ei: 3.5, rough: 0.3, metal: 0.2, rim: 0 },
-  crystal: { color: 0x3a0610, emissive: 0xff3a2a, ei: 2.5, rough: 0.15, metal: 0.1, rim: 0.6 },
+  crystal: { color: 0x3a0610, emissive: 0xff2244, ei: 2.5, rough: 0.15, metal: 0.1, rim: 0.6 },
 };
 
 const RIM_COOL = new THREE.Color(0x8fb8d8);
+const WHITE = new THREE.Color(0xffffff);
 
 // One shared hook => identical customProgramCacheKey => one compiled program per material variant.
 function charOnBeforeCompile(shader) {
@@ -63,7 +69,9 @@ if (uDissolve > 0.0) { float n = chNoise(vCharPos*9.0)*0.7 + chNoise(vCharPos*23
 { vec3 chV = normalize(vViewPosition); float chF = pow(1.0 - clamp(abs(dot(normal, chV)), 0.0, 1.0), uRimPow);
   totalEmissiveRadiance += uRim.rgb * (chF * uRim.a);
   if (uDissolve > 0.0) totalEmissiveRadiance += vec3(4.0,1.4,0.3) * (1.0 - smoothstep(0.0, 0.06, chDis)); }`)
-    .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uTint.rgb, uTint.a);\n#include <opaque_fragment>');
+    .replace('#include <opaque_fragment>', `{ vec3 chV2 = normalize(vViewPosition); float chF2 = 1.0 - clamp(abs(dot(normal, chV2)), 0.0, 1.0);
+  outgoingLight += uTint.rgb * uTint.a * (0.45 + 2.2 * chF2 * chF2); }
+#include <opaque_fragment>`);
 }
 
 /** Install rim/tint/dissolve hook on any MeshStandard/Physical material. */
@@ -94,7 +102,8 @@ export function makeMaterial(spec, opts = {}) {
 export class RigMaterials {
   constructor(opts = {}) { this.opts = opts; this.mats = new Map(); this._tint = new THREE.Color(); }
   get(key) { let m = this.mats.get(key); if (!m) { m = makeMaterial(key, this.opts); this.mats.set(key, m); } return m; }
-  setTint(color, amount) { this._tint.set(color); for (const m of this.mats.values()) m.userData.uTint.value.set(this._tint.r, this._tint.g, this._tint.b, amount); }
+  /** Write the flash uniform (rgb premultiplied white-hot, amount 0..1). */
+  setTint(color, amount) { this._tint.set(color).lerp(WHITE, 0.6); for (const m of this.mats.values()) m.userData.uTint.value.set(this._tint.r, this._tint.g, this._tint.b, amount); }
   setDissolve(a) { for (const m of this.mats.values()) m.userData.uDissolve.value = a; }
   setRim(color, strength) { const c = new THREE.Color(color); for (const [k, m] of this.mats) if ((MAT_SPECS[k]?.rim ?? 1) > 0) m.userData.uRim.value.set(c.r, c.g, c.b, strength); }
   dispose() { for (const m of this.mats.values()) m.dispose(); this.mats.clear(); }

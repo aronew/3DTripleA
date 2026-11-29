@@ -76,6 +76,9 @@ export function remapPhase(clip, action, memo) {
   return ph[1] + (1 - ph[1]) * (t - b1) / Math.max(1 - b1, 1e-3);
 }
 
+const FLASH_MS = 80;
+const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
 // ---- base rig ---------------------------------------------------------------------------------
 export class CharacterRig {
   constructor() {
@@ -88,7 +91,23 @@ export class CharacterRig {
     s.add(obj); this.onAttach?.(obj, socketName); return true;
   }
   detach(obj) { this.onDetach?.(obj); obj.parent?.remove(obj); }
-  setTint(color, amount) { this.mats.setTint(color, clamp(amount, 0, 1)); }
+  /**
+   * Hit flash: additive, fresnel-weighted, white-hot emissive (never replaces albedo). A call with a higher amount than the
+   * previous request triggers a flash that decays to 0 within FLASH_MS (80 ms, real time) — repeated calls with the same or
+   * lower amount (e.g. a gameplay-side fade) do not extend it. amount 0 clears.
+   */
+  setTint(color, amount) {
+    const a = clamp(amount || 0, 0, 1); const now = nowMs();
+    if (a <= 0) { this._flash = null; this._flashReq = 0; this.mats.setTint(color, 0); return; }
+    if (a > (this._flashReq || 0) + 0.04 || !this._flash) this._flash = { color, peak: a, t0: now };
+    this._flashReq = a; this._applyFlash(now);
+  }
+  _applyFlash(now = nowMs()) {
+    const f = this._flash; if (!f) return;
+    const k = 1 - (now - f.t0) / FLASH_MS;
+    if (k <= 0) { this._flash = null; this._flashReq = 0; this.mats.setTint(f.color, 0); return; }
+    this.mats.setTint(f.color, f.peak * k * k);
+  }
   setDissolve(a) { this.mats.setDissolve(clamp(a, 0, 1)); }
   update() {}
   dispose() { this.root.traverse((o) => { if (o.isSkinnedMesh) { o.geometry.dispose(); o.skeleton?.boneTexture?.dispose(); } }); this.mats.dispose(); this.root.removeFromParent(); }
@@ -166,7 +185,7 @@ export class HumanoidRig extends CharacterRig {
   }
 
   update(dt, state = {}) {
-    dt = Math.min(Math.max(dt || 0, 0), 0.1); this.time += dt;
+    dt = Math.min(Math.max(dt || 0, 0), 0.1); this.time += dt; if (this._flash) this._applyFlash();
     const L = this.layout, cfg = this.cfg;
     this.root.updateWorldMatrix(true, false);
     this._measure(dt);
@@ -277,7 +296,7 @@ export class HumanoidRig extends CharacterRig {
     const A = this.cfg.armSwing ?? 0.55;
     ang('upperarm_l', 0, sw * A); ang('forearm_l', 0, -0.35 * f - Math.max(0, -sw) * 0.4 * f);
     ang('upperarm_r', 0, -sw * A * (this.cfg.rightArmSwing ?? 1)); ang('forearm_r', 0, -0.35 * f - Math.max(0, sw) * 0.4 * f);
-    ang('chest', 1, -sw * 0.16 * fwdness); ang('hips', 1, sw * 0.14 * fwdness); ang('spine', 1, -sw * 0.04);
+    const tw = this.cfg.twist ?? 1; ang('chest', 1, -sw * 0.16 * tw * fwdness); ang('hips', 1, sw * 0.14 * tw * fwdness); ang('spine', 1, -sw * 0.04);
     // lean into motion + acceleration, roll into turns
     const lean = clamp(0.045 * this.speedS + 0.02 * this.accL.z, -0.25, 0.5) * (this.cfg.leanScale ?? 1);
     const latLean = clamp(-0.02 * this.accL.x - this.yawRate * this.speedS * 0.025, -0.35, 0.35);

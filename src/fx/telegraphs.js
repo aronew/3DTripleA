@@ -35,33 +35,34 @@ void main(){
     else { vec2 d = abs(p - vec2(0.0, uLen * 0.5)) - vec2(hw, uLen * 0.5); sdf = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
     fillCoord = p.y; fillMax = uLen;
   }
+  // Readability rule (V1-01): the interior stays see-through (alpha <= 0.2) so floor, player and enemies remain
+  // visible; progress is carried by a bright sweeping front + thin trailing band, and the shape by a crisp outline.
   float inside = aa(sdf);
-  float outlineW = uHC > 0.5 ? 0.09 : 0.055;
+  float outlineW = uHC > 0.5 ? 0.085 : 0.05;
   float outline = aa(abs(sdf + outlineW * 0.5) - outlineW * 0.5);
-  float border = uHC > 0.5 ? aa(abs(sdf - 0.05) - 0.05) * (1.0 - outline) : 0.0; // dark outer keyline in HC
+  float border = uHC > 0.5 ? aa(abs(sdf - 0.045) - 0.045) * (1.0 - outline) : 0.0; // dark outer keyline in HC
   float f = fillCoord / max(fillMax, 1e-3);
-  float filled = 1.0 - smoothstep(uProg - 0.008, uProg + 0.008, f);
-  float edge = exp(-pow((f - uProg) * fillMax / 0.07, 2.0)) * step(0.02, uProg) * (1.0 - step(0.999, uProg));
-  vec3 col = mix(uColA, uColB, uProg);
-  // base (unfilled) region: faint so the shape reads from frame one
-  float base = 0.11 + 0.04 * sin(uTime * 9.0);
-  float aFill = mix(base, 0.32 + 0.2 * f, filled);
-  vec3 c = mix(uColA * 0.9, col, filled);
-  if (uHC > 0.5) { // diagonal hatching inside, animated
-    float h = step(0.5, fract((p.x + p.y) * 2.2 - uTime * 0.6));
-    aFill = mix(aFill * 0.55, aFill * 1.25 + 0.08, h);
-  }
-  float a = inside * aFill;
-  vec3 rgb = c * 1.6;
-  // leading edge of the fill sweep
-  rgb = mix(rgb, uColB * 3.5 + vec3(0.3, 0.15, 0.05), clamp(edge, 0.0, 1.0) * inside);
-  a = max(a, edge * inside * 0.95);
-  // outline
-  vec3 oc = uHC > 0.5 ? vec3(1.35) : mix(uColA, uColB, 0.55) * 2.6;
+  float filled = 1.0 - smoothstep(uProg - 0.006, uProg + 0.006, f);
+  float dm = (f - uProg) * fillMax;                       // metres from the sweeping front
+  float front = exp(-pow(dm / 0.045, 2.0)) * step(0.015, uProg) * (1.0 - step(0.999, uProg));
+  float band = filled * exp(dm / 0.35);                    // short glow trailing behind the front
+  vec3 col = mix(uColA, uColB, smoothstep(0.35, 1.0, uProg));
+  // fine diagonal hatching (texture, not a solid wash); stronger stripes in high-contrast mode
+  float hs = uHC > 0.5 ? 2.4 : 4.5;
+  float hatch = smoothstep(0.42, 0.5, abs(fract((p.x + p.y) * hs - uTime * 0.35) - 0.5) * 2.0 - 0.0);
+  float aBase = 0.04 + (uHC > 0.5 ? 0.09 : 0.03) * hatch;
+  float aFill = 0.07 + 0.04 * f + (uHC > 0.5 ? 0.09 : 0.045) * hatch;
+  float a = inside * (mix(aBase, aFill, filled) + band * 0.12);
+  vec3 rgb = mix(uColA * 0.9, col, filled);
+  // sweeping progress front
+  rgb = mix(rgb, uColB * 2.4 + vec3(0.25, 0.12, 0.04), clamp(front, 0.0, 1.0) * inside);
+  a = max(a, front * inside * 0.9);
+  // outline: crisp, bright; brightens as the windup completes
+  vec3 oc = uHC > 0.5 ? vec3(1.1) : mix(uColA, uColB, uProg) * (1.6 + 0.8 * uProg);
   rgb = mix(rgb, oc, outline); a = max(a, outline * 0.95);
-  rgb = mix(rgb, vec3(0.0), border); a = max(a, border * 0.75);
-  // release flash at the end of the windup
-  rgb = mix(rgb, uColB * 1.8, uFlash * 0.6 * inside); a = max(a, uFlash * 0.6 * inside);
+  rgb = mix(rgb, vec3(0.0), border); a = max(a, border * 0.7);
+  // release: outline pulse + brief light interior tint (never opaque)
+  rgb = mix(rgb, uColB * 1.4, uFlash * 0.5 * inside); a = max(a, inside * uFlash * 0.12 + outline * uFlash);
   a *= uFade;
   if (a < 0.003) discard;
   gl_FragColor = vec4(rgb, a);
