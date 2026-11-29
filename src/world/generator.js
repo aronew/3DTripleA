@@ -342,9 +342,9 @@ function finalize({ rng, planet, depth, rooms, connections, occ, mainPath, boss,
     for (const p of a.prop) props.push({ id: rng.pick(planet.props), room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)), rot: rng.int(0, 3) * Math.PI / 2 + rng.range(-0.25, 0.25), scale: rng.range(0.85, 1.15) });
     for (const p of a.landmark) landmarks.push({ id: r.type === 'boss' ? planet.landmarks[0] : rng.pick(planet.landmarks), room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)), radius: 1.3 });
     for (const p of a.light) lights.push({ room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)), color: light.color, intensity: light.intensity, distance: light.distance, kind: 'brazier' });
-    for (const p of a.shrine) { rewards.push({ kind: 'shrine', room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)) }); lights.push({ room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)), color: 0x3fe3ff, intensity: 10, distance: 9, kind: 'shrine' }); }
+    for (const p of a.shrine) { rewards.push({ kind: 'shrine', room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)) }); lights.push({ room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)), color: 0x3fe3ff, intensity: 3, distance: 8, kind: 'shrine' }); }
     for (const p of a.chest) rewards.push({ kind: r.type === 'secret' ? 'secret_cache' : r.type === 'vault' ? 'vault_chest' : 'chest', rarityBias: r.type === 'secret' ? 2 : r.type === 'vault' ? 1 : 0, room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)) });
-    if (r.type === 'exit') for (const p of a.exit) { r.portal = { cell: cellOf(p), pos: wc(gx(p), gy(p)) }; lights.push({ room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)), color: 0x3fe3ff, intensity: 14, distance: 10, kind: 'portal' }); }
+    if (r.type === 'exit') for (const p of a.exit) { r.portal = { cell: cellOf(p), pos: wc(gx(p), gy(p)) }; lights.push({ room: r.id, cell: cellOf(p), pos: wc(gx(p), gy(p)), color: 0x3fe3ff, intensity: 4, distance: 9, kind: 'portal' }); }
     if (r.type === 'boss') {
       const b = a.boss[0]; r.bossSpawn = wc(gx(b), gy(b));
       const x = a.exit[0]; rewards.push({ kind: 'boss_reward', rarityBias: 3, room: r.id, cell: cellOf(x), pos: wc(gx(x), gy(x)) });

@@ -21,7 +21,7 @@ export const PLANETS = {
     eliteIds: ['brute', 'sentinel'], bossId: 'anvil_sovereign', bossName: 'The Anvil Sovereign',
     props: ['forge_priest_shrine', 'anvil_altar', 'slag_heap', 'chain_brazier', 'broken_hammer', 'ingot_stack'],
     landmarks: ['forge_idol', 'magma_conduit_column'],
-    light: { color: 0xff8a3a, intensity: 14, distance: 11 },
+    light: { color: 0xff8a3a, intensity: 3.2, distance: 9 },
     fog: { color: 0x120806, density: 0.018 },
   },
   ilyth: {
@@ -41,7 +41,7 @@ export const PLANETS = {
     eliteIds: ['shell_brute'], bossId: 'choir_leviathan', bossName: 'The Choir Leviathan',
     props: ['drowned_choir_statue', 'crystal_cluster', 'bone_reliquary', 'tide_lantern', 'cracked_sarcophagus', 'coral_censer'],
     landmarks: ['choir_monolith', 'crystal_spire'],
-    light: { color: 0x4fe6ff, intensity: 12, distance: 11 },
+    light: { color: 0x4fe6ff, intensity: 2.8, distance: 9 },
     fog: { color: 0x04101a, density: 0.02 },
   },
   varn: {
@@ -61,7 +61,7 @@ export const PLANETS = {
     eliteIds: ['tome_brute'], bossId: 'eclipsed_archivist', bossName: 'The Eclipsed Archivist',
     props: ['burnt_archive_stack', 'gilded_lectern', 'eclipse_orrery', 'scroll_drift', 'toppled_bookcase', 'void_censer'],
     landmarks: ['hollow_sun_orrery', 'archive_obelisk'],
-    light: { color: 0xffc46a, intensity: 11, distance: 10 },
+    light: { color: 0xffc46a, intensity: 2.8, distance: 9 },
     fog: { color: 0x0a0612, density: 0.02 },
   },
 };
