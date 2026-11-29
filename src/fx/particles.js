@@ -32,7 +32,7 @@ void main(){
     vec3 vv = (modelViewMatrix * vec4(v, 0.0)).xyz;
     vec2 d = vv.xy; float sp = length(d);
     vec2 dir = sp > 1e-4 ? d / sp : vec2(0.0, 1.0);
-    vec2 perp = vec2(-dir.y, dir.x);
+    vec2 perp = vec2(dir.y, -dir.x); // keeps CCW winding
     float len = size + sp * iPar.z; float wid = size * (kind == 5 ? 0.55 : 0.3);
     off = dir * corner.y * len + perp * corner.x * wid;
     // shift so the head leads (tail trails behind)
@@ -54,7 +54,7 @@ void main(){
     float along = smoothstep(-1.0, -0.2, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
     a = across * along;
     float hot = 1.0 - smoothstep(0.0, 0.45, t);
-    c = mix(c, vec3(1.0, 0.93, 0.8), hot * 0.75 * across);
+    c = mix(c, vec3(1.0, 0.93, 0.8), hot * (kind == 3 ? 0.2 : 0.75) * across);
     a *= (1.0 - t) * (1.0 - t);
   } else if (kind == 5) { // shard: sharp diamond
     float d = abs(vUv.x) + abs(vUv.y);
@@ -92,9 +92,11 @@ export class ParticleSystem {
     for (let i = 0; i < capacity; i++) { this.aTime.array[i * 4] = -1e6; this.aTime.array[i * 4 + 1] = 1; }
     g.setAttribute('iPos', this.aPos); g.setAttribute('iVel', this.aVel); g.setAttribute('iCol', this.aCol); g.setAttribute('iTime', this.aTime); g.setAttribute('iPar', this.aPar);
     g.instanceCount = capacity;
+    this.attrs = [this.aPos, this.aVel, this.aCol, this.aTime, this.aPar];
+    this.aTime.onUpload(() => this._uploaded());
     this.uniforms = { uTime: { value: 0 }, uAlphaMode: { value: additive ? 0 : 1 } };
     this.material = new THREE.ShaderMaterial({
-      uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
+      uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = renderOrder;
@@ -114,15 +116,16 @@ export class ParticleSystem {
   }
   update(time) {
     this.time = time; this.uniforms.uTime.value = time;
-    if (this.dmax < 0) return;
-    const attrs = [this.aPos, this.aVel, this.aCol, this.aTime, this.aPar];
+    if (this.dmax < 0 && !this.wrapped) return;
+    // dirty range accumulates until the GPU upload actually happens (several updates may precede one render)
+    const attrs = this.attrs;
     for (let k = 0; k < 5; k++) {
       const a = attrs[k]; a.clearUpdateRanges();
       if (!this.wrapped) a.addUpdateRange(this.dmin * a.itemSize, (this.dmax - this.dmin + 1) * a.itemSize);
       a.needsUpdate = true;
     }
-    this.dmin = Infinity; this.dmax = -1; this.wrapped = false;
   }
+  _uploaded() { this.dmin = Infinity; this.dmax = -1; this.wrapped = false; }
   /** Kill all live particles (scene change). */
   clear() { const T = this.aTime.array; for (let i = 0; i < this.capacity; i++) T[i * 4] = -1e6; this.aTime.clearUpdateRanges(); this.aTime.needsUpdate = true; }
   dispose() { this.geometry.dispose(); this.material.dispose(); }

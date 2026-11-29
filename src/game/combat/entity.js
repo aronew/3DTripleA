@@ -15,7 +15,7 @@ export function createEntity(o = {}) {
     pos: new THREE.Vector3(o.x || 0, 0, o.z || 0), vel: new THREE.Vector3(), knock: new THREE.Vector3(),
     radius: o.radius ?? 0.45, facing: o.facing || 0, mass: o.mass ?? 1,
     alive: true, invulnerable: false, superArmor: false, rig: o.rig || null, root: o.root || o.rig?.root || null,
-    hitReact: null, flashT: 0, ghost: false, pushable: o.pushable !== false, solidToChars: o.solidToChars !== false,
+    hitReact: null, flashT: 0, worldManaged: true, ghost: false, pushable: o.pushable !== false, solidToChars: o.solidToChars !== false,
     staggerTime: o.staggerTime,
     takeHit(hit) { return applyHit(this, hit); },
   };

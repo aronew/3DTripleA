@@ -39,7 +39,7 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
 const MODES = {
   // Impact flash: hot core + N thin spikes. uParam = spike count (4 or 6).
   flash: `void main(){ vec2 p = vUv; float r = length(p); float t = uT;
-    float core = exp(-r*r*18.0);
+    float core = exp(-r*r*30.0);
     float ang = atan(p.y, p.x); float n = uParam;
     float ray = pow(abs(cos(ang * n * 0.5)), 60.0) * exp(-r * 2.6) * (1.0 - smoothstep(0.7, 1.0, r));
     float fade = (1.0 - t); fade *= fade;
@@ -71,12 +71,13 @@ const MODES = {
     gl_FragColor = vec4(mix(uColor2, uColor, t) * a * uIntensity, 1.0);`,
   // Ember scorch glow on the ground (kills / explosions), cooling over life.
   scorch: `void main(){ vec2 p = vUv; float r = length(p); float t = uT;
-    float n = vnoise(p * 5.0 + uSeed * 13.0) * 0.6 + vnoise(p * 11.0 - uSeed * 7.0) * 0.4;
-    float body = (1.0 - smoothstep(0.2, 1.0, r + n * 0.35));
-    float cracks = smoothstep(0.55, 0.6, vnoise(p * 9.0 + uSeed)) * (1.0 - smoothstep(0.3, 0.9, r));
+    float ang = atan(p.y, p.x);
+    float n = vnoise(vec2(ang * 2.5 + uSeed * 9.0, r * 3.0)) * 0.5 + vnoise(p * 4.0 + uSeed * 5.0) * 0.5;
+    float body = 1.0 - smoothstep(0.05, 0.95, r + (n - 0.5) * 0.45);
+    float veins = pow(1.0 - abs(vnoise(vec2(ang * 6.0 + uSeed * 3.0, r * 7.0)) * 2.0 - 1.0), 6.0) * (1.0 - smoothstep(0.2, 0.85, r));
     float cool = 1.0 - t;
-    float a = (body * 0.6 + cracks * 0.8) * cool * cool * uAlpha;
-    vec3 c = mix(uColor2, uColor, cool);
+    float a = (body * 0.55 + veins * 0.7 * cool) * cool * uAlpha;
+    vec3 c = mix(uColor2, uColor, cool * (0.5 + 0.5 * veins));
     if (a < 0.003) discard;
     gl_FragColor = vec4(c * a * uIntensity, 1.0);`,
   // Arc crackle: jagged lightning sliver across the card. Re-rolled ~30 times/s via uSeed.

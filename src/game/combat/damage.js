@@ -140,7 +140,7 @@ export function tickCombatant(target, dt) {
     rec.t -= dt;
     if (id === 'burn' && target.alive) {
       const def = STATUS_DEFS.burn; rec.tick += dt;
-      while (rec.tick >= def.tickInterval) {
+      while (rec.tick >= def.tickInterval - 1e-9) {
         rec.tick -= def.tickInterval;
         const d = target.godMode ? 0 : Math.max(1, Math.round(def.dps * def.tickInterval * rec.stacks * (1 - Math.min(0.9, target.resist?.ember || 0))));
         dot += d; target.hp = Math.max(0, target.hp - d);

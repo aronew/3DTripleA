@@ -53,6 +53,29 @@ export function solveTwoBone(upper, lower, end, target, pole, l1, l2, w = 1) {
   return raw / (l1 + l2);
 }
 
+/**
+ * Map gameplay-normalized action time onto a clip's authored phase windows (clip.phases = [windupEnd, activeEnd]).
+ * Uses action.bounds = [windupEnd, activeEnd] when gameplay supplies them; otherwise learns the boundaries from the
+ * observed phase transitions per action name (first occurrence falls back to identity timing).
+ */
+export function remapPhase(clip, action, memo) {
+  const t = clamp(action.t ?? 0, 0, 1); const ph = clip.phases; if (!ph) return t;
+  let b0, b1;
+  if (action.bounds && action.bounds[1] > action.bounds[0]) { b0 = action.bounds[0]; b1 = action.bounds[1]; }
+  else {
+    const key = action.name; const m = memo[key] || (memo[key] = { b0: ph[0], b1: ph[1], last: null, lt: 0 });
+    if (m.last === 'windup' && action.phase === 'active') m.b0 = m.lt * 0.5 + t * 0.5;
+    if (m.last === 'active' && action.phase === 'recover') m.b1 = Math.max(m.b0 + 0.01, m.lt * 0.5 + t * 0.5);
+    m.last = action.phase; m.lt = t; b0 = m.b0; b1 = Math.max(m.b1, b0 + 0.01);
+    if (action.phase === 'windup') return ph[0] * clamp(t / Math.max(b0, 0.01), 0, 0.999);
+    if (action.phase === 'active') return ph[0] + (ph[1] - ph[0]) * clamp((t - b0) / (b1 - b0), 0, 1);
+    if (action.phase === 'recover') return ph[1] + (1 - ph[1]) * clamp((t - b1) / Math.max(1 - b1, 0.01), 0, 1);
+  }
+  if (t < b0) return ph[0] * t / Math.max(b0, 1e-3);
+  if (t < b1) return ph[0] + (ph[1] - ph[0]) * (t - b0) / (b1 - b0);
+  return ph[1] + (1 - ph[1]) * (t - b1) / Math.max(1 - b1, 1e-3);
+}
+
 // ---- base rig ---------------------------------------------------------------------------------
 export class CharacterRig {
   constructor() {
@@ -128,7 +151,7 @@ export class HumanoidRig extends CharacterRig {
     this.chains = (cfg.chains || []).map((c) => new SpringChain(c.bones.map((n) => this.bones[n]), c));
     this.chainByName = {}; (cfg.chains || []).forEach((c, i) => (this.chainByName[c.name || 'c' + i] = this.chains[i]));
     this.weaponKind = null; this.deathTimer = 0; this.staggerTime = 0; this.metrics = { reachL: 0, reachR: 0 };
-    this.kneeL = V(); this.kneeR = V(); this.footLocal = [V(), V()];
+    this._phaseMemo = {}; this.kneeL = V(); this.kneeR = V(); this.footLocal = [V(), V()];
     this.debugFootContact = [false, false];
     cfg.init?.(this);
   }
@@ -159,7 +182,7 @@ export class HumanoidRig extends CharacterRig {
       else {
         this.staggerTime = 0;
         if (state.dash && this.clipMap.dash) { clip = this.clipMap.dash; ct = clamp(state.dash.t ?? 0.5, 0, 1); src = 'dash'; }
-        else if (state.action) { clip = this.resolveClip(state.action.name); ct = clamp(state.action.t ?? 0, 0, 1); src = clip ? clip.name : null; if (state.action.charge != null) this.charge = state.action.charge; }
+        else if (state.action) { clip = this.resolveClip(state.action.name); ct = clip ? remapPhase(clip, state.action, this._phaseMemo) : 0; src = clip ? clip.name : null; if (state.action.charge != null) this.charge = state.action.charge; }
       }
     }
     if (!clip) src = null;
@@ -375,7 +398,7 @@ export class HumanoidRig extends CharacterRig {
       this.bones.upperarm_r.getWorldPosition(_b);
       const reach = (this.armLen1 + this.armLen2 + W.gripOffset) * 0.995; _d.subVectors(wp, _b); if (_d.length() > reach) wp.copy(_b).addScaledVector(_d.normalize(), reach);
       const haft = _c.set(0, 1, 0).applyQuaternion(wq);
-      const wrist = _k.clone ? this._wrist || (this._wrist = V()) : null; const hq = this._hq || (this._hq = new THREE.Quaternion());
+      const wrist = this._wrist || (this._wrist = V()); const hq = this._hq || (this._hq = new THREE.Quaternion());
       this._handOrient(hand, wp, haft, _b, W.gripOffset, wrist, hq);
       const pole = _pole.set(-0.5, -0.6, -0.6).applyQuaternion(_q4.copy(this.root.getWorldQuaternion(_q4)));
       const poleR = this._poleR || (this._poleR = V()); poleR.copy(pole);
@@ -437,6 +460,14 @@ export class HumanoidRig extends CharacterRig {
   // -------- loadout helpers (weapons) -----------------------------------------------------------
   onAttach(obj, socketName) {
     if (socketName === 'hand_r' && obj.userData.weaponKind) this.weaponKind = obj.userData.weaponKind === 'glaive' ? null : obj.userData.weaponKind;
+  }
+  /** Gameplay hook (A): attach a melee weapon model to the right hand and select its clip set. id: glaive|hammer|... */
+  setWeapon(model, id) {
+    if (this.meleeModel && this.meleeModel !== model) this.detach(this.meleeModel);
+    this.meleeModel = model || null;
+    const kind = String(id || model?.userData?.weaponKind || 'glaive').includes('hammer') ? 'hammer' : 'glaive';
+    if (model) { model.userData.weaponKind = model.userData.weaponKind || kind; this.attach(model, 'hand_r'); }
+    this.weaponKind = kind === 'glaive' ? null : kind;
   }
   onDetach(obj) { if (obj.parent === this.sockets.hand_r && obj.userData.weaponKind) this.weaponKind = null; }
 }

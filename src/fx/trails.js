@@ -28,8 +28,8 @@ void main(){
   float tail = 1.0 - smoothstep(0.0, uTail, behind); // bright at head, fading back
   float headSoft = smoothstep(-0.02, 0.01, behind);
   // blade profile: sharp bright outer lip, thin inner falloff
-  float lip = smoothstep(0.70, 0.97, v) * (1.0 - smoothstep(0.97, 1.0, v));
-  float body = pow(v, 3.0) * 0.55;
+  float lip = smoothstep(0.80, 0.975, v) * (1.0 - smoothstep(0.975, 1.0, v));
+  float body = pow(v, 4.0) * 0.38;
   float streaks = 0.75 + 0.25 * hash(floor(v * 24.0) + uSeed);
   float a = (lip * 1.25 + body * streaks) * tail * headSoft * uFade;
   a *= smoothstep(0.0, 0.08, u + 0.02);

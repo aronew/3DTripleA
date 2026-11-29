@@ -51,6 +51,7 @@ export class Player {
     this._action = { name: '', t: 0, phase: 'windup', swing: null, bounds: [0.25, 0.5], weapon: '', kind: '', charge: 0, id: '' };
     this._dashState = { t: 0 };
     this.rig = o.rig || createFallbackRig({ name: 'hunterFallback' });
+    this.weaponFactory = o.weaponFactory || createWeaponModel; // B's art/characters/weapons.js when available
     this.root = this.rig.root;
     this.weaponModel = null; this._equipModel();
   }
@@ -61,8 +62,8 @@ export class Player {
   hud() { return { hp: this.hp, maxHp: this.maxHp, flasks: this.flasks, dashCharges: this.dashCharges, ammo: this.ammo, ammoMax: SIDEARM.ammo.max, weapon: this.weaponId, specialCd: this.specialCd[this.weaponId] || 0, specialMax: this.weapon.special.cooldown, state: this.state }; }
 
   _equipModel() {
-    if (this.weaponModel) { (this.rig.detach ? this.rig.detach(this.weaponModel) : this.weaponModel.parent?.remove(this.weaponModel)); disposeObject(this.weaponModel); }
-    const m = createWeaponModel(this.weapon.model);
+    if (this.weaponModel) { (this.rig.detach ? this.rig.detach(this.weaponModel) : this.weaponModel.parent?.remove(this.weaponModel)); if (!this.weaponModel.userData.sharedGeometry) disposeObject(this.weaponModel); }
+    let m; try { m = this.weaponFactory(this.weapon.model); } catch { m = createWeaponModel(this.weapon.model); }
     if (this.rig.setWeapon) this.rig.setWeapon(m, this.weaponId); else this.rig.attach?.(m, 'hand_r');
     this.weaponModel = m;
   }
@@ -364,6 +365,9 @@ export class Player {
   // ── hurt / death
   _takeHit(hit) {
     if (!this.alive || this.state === 'dead') return { damage: 0, evaded: true, killed: false, staggered: false, blocked: false, knockback: 0 };
+    // Hits delivered directly (e.g. by the EnemySystem, which emits its own 'hit' event) are routed through the
+    // world so knockback, hit-stop, flash and player:damaged still happen exactly once.
+    if (!this._inDealHit && this.world?.dealHit) return this.world.dealHit(this, hit, null, { silent: true }) || { damage: 0, evaded: true, killed: false, staggered: false, blocked: false, knockback: 0 };
     const r = applyHit(this, hit);
     if (r.evaded) return r;
     this.invulnT = this.T.hurtInvuln;
@@ -427,5 +431,5 @@ export class Player {
     if (this.state === 'heal' && this.heal) { a.name = 'heal'; a.id = 'heal'; a.kind = 'heal'; a.t = Math.min(1, this.heal.t / this.T.flask.duration); a.phase = this.heal.applied ? 'recover' : 'windup'; a.swing = null; return a; }
     return null;
   }
-  dispose() { if (this.weaponModel) disposeObject(this.weaponModel); this.rig.dispose?.(); }
+  dispose() { if (this.weaponModel && !this.weaponModel.userData.sharedGeometry) disposeObject(this.weaponModel); this.rig.dispose?.(); }
 }

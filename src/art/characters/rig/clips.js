@@ -63,7 +63,7 @@ export function compileClip(layout, name, def, defaultBase) {
   });
   const feet = def.feet ?? (hasFeet || !def.upper);
   for (const k of keys) { if (feet && !def.upper) k.data[layout.FEETW] = 1; }
-  return { name, keys, upper: !!def.upper, loop: !!def.loop, dur: def.dur ?? 1, feet: feet && !def.upper, hasW, phases: def.phases || null };
+  return { name, keys, upper: !!def.upper, loop: !!def.loop, dur: def.dur ?? 1, feet: feet && !def.upper, hasW, phases: def.phases || null, fadeIn: def.fadeIn };
 }
 
 /** Sample clip at normalized t into out (Float32Array). */

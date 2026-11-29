@@ -42,7 +42,7 @@ export class EnemySystem {
       import('./views.js').then((m) => { if (!this.disposed) this.views = new m.EnemyViews(this); }).catch((e) => console.warn('[enemies] views failed', e));
     }
     const bus = this.ctx?.events;
-    if (bus && opts.autoDrive !== false) {
+    if (bus && this.ctx?.engine && opts.autoDrive !== false) {
       this._offTick = bus.on('fixedTick', (dt) => this.fixedUpdate(dt));
       this._offLeave = bus.on('scene:leaving', () => this.dispose());
       this.driven = true;
@@ -52,7 +52,10 @@ export class EnemySystem {
   nextId(type) { return `${type}#${++this._id}`; }
   emit(type, payload) { this.events.emit(type, payload); }
   target() { const p = this.world.player; return p && p.alive !== false ? p : null; }
-  targets() { const p = this.world.player; return p ? [p] : []; }
+  targets() { const w = this.world; if (typeof w.hostilesOf === 'function') return w.hostilesOf('enemy'); const p = w.player; return p ? [p] : []; }
+  /** True when the host world separates managed (player) vs unmanaged (enemy) bodies and routes hits (A's GameWorld). */
+  get hostWorld() { return typeof this.world.dealHit === 'function'; }
+  _forget(e) { if (e.removed && !this.list.includes(e)) return; e.removed = true; this.tokens.releaseAll(e); const i = this.list.indexOf(e); if (i >= 0) this.list.splice(i, 1); if (this.boss === e) this.boss = null; }
 
   // ------------------------------------------------------------------ spawning
   spawn(type, x, z, opts = {}) {
@@ -78,8 +81,7 @@ export class EnemySystem {
     this.pending.push(p); this.emit('enemy:spawning', { type, x, z, delay }); return p;
   }
   despawn(e) {
-    if (e.removed) return; e.removed = true; this.tokens.releaseAll(e);
-    const i = this.list.indexOf(e); if (i >= 0) this.list.splice(i, 1);
+    if (e.removed) return; this._forget(e);
     const w = this.world;
     try { if (typeof w.removeEntity === 'function') w.removeEntity(e); else if (Array.isArray(w.enemies)) { const j = w.enemies.indexOf(e); if (j >= 0) w.enemies.splice(j, 1); } } catch (err) { console.warn('[enemies] removeEntity failed', err); }
     e.root?.parent?.remove(e.root); e.rig?.dispose?.();
@@ -165,7 +167,7 @@ export class EnemySystem {
         const ia = a.rooted || a.kind === 'boss' ? 0 : 1 / a.mass, ib = b.rooted || b.kind === 'boss' ? 0 : 1 / b.mass; const s = ia + ib; if (s <= 0) continue;
         a.pos.x -= nx * ov * (ia / s); a.pos.z -= nz * ov * (ia / s); b.pos.x += nx * ov * (ib / s); b.pos.z += nz * ov * (ib / s);
       }
-      if (t && !(a.atk && a.atk.def.kind === 'charge' && a.atk.phase === 'active')) {
+      if (t && !this.hostWorld && !(a.atk && a.atk.def.kind === 'charge' && a.atk.phase === 'active')) {
         const dx = a.pos.x - t.pos.x, dz = a.pos.z - t.pos.z; const rr = a.radius + (t.radius || 0.4); const d2 = dx * dx + dz * dz;
         if (d2 < rr * rr && !a.rooted && a.kind !== 'boss') { const d = Math.sqrt(d2) || 1e-3; const nx = d2 > 1e-6 ? dx / d : Math.sin(a.facing + Math.PI), nz = d2 > 1e-6 ? dz / d : Math.cos(a.facing + Math.PI); a.pos.x = t.pos.x + nx * rr; a.pos.z = t.pos.z + nz * rr; }
       }
@@ -217,10 +219,13 @@ export class EnemySystem {
   /** Deliver an enemy hit to a target entity and emit the 'hit' event. */
   applyHit(target, hit) {
     let result = null;
-    try { result = typeof target.takeHit === 'function' ? target.takeHit(hit) : null; } catch (e) { console.warn('[enemies] takeHit threw', e); }
-    result = result || { damage: hit.damage, killed: false, staggered: false, blocked: false };
-    if (target.kind === 'player' || target === this.world.player) this.stats.hitsOnPlayer++;
-    this.emit('hit', { target, attacker: hit.attacker, hit, result, point: { x: target.pos.x, y: 1, z: target.pos.z } });
+    if (this.hostWorld) result = this.world.dealHit(target, hit, null);
+    else {
+      try { result = typeof target.takeHit === 'function' ? target.takeHit(hit) : null; } catch (e) { console.warn('[enemies] takeHit threw', e); }
+      result = result || { damage: hit.damage, killed: false, staggered: false, blocked: false };
+      if (!result.evaded) this.emit('hit', { target, attacker: hit.attacker, hit, result, point: { x: target.pos.x, y: 1, z: target.pos.z } });
+    }
+    if (result && !result.evaded && (target.kind === 'player' || target === this.world.player)) { this.stats.hitsOnPlayer++; this.hitLog?.push({ t: this.time, attacker: hit.attacker, attackId: hit.tags?.[2], damage: result.damage }); }
     return result;
   }
 
@@ -230,7 +235,7 @@ export class EnemySystem {
     const life = opts.life ?? pd.life; const speed = opts.speed ?? pd.speed;
     const hit = owner?.makeHit ? owner.makeHit({ ...pd, id: defId }, dx, dz) : { attacker: owner, damage: Math.round(pd.damage * (opts.damageMult ?? 1)), element: pd.element, poiseDamage: pd.poiseDamage, knockback: pd.knockback, dir: { x: dx, z: dz }, hitstop: pd.hitstop, status: pd.status ? { ...pd.status } : undefined, crit: false, tags: ['enemy', defId] };
     const proj = { id: ++this._tele, def: pd, kind: defId, team: 'enemy', owner, x, z, vx: dx * speed, vz: dz * speed, radius: pd.radius, life, t: 0, hit, hitSet: new Set(), alive: true,
-      pos: new THREE.Vector3(x, 1, z), vel: new THREE.Vector3(dx * speed, 0, dz * speed), color: pd.color, damage: hit.damage, element: hit.element };
+      pos: new THREE.Vector3(x, 1, z), vel: new THREE.Vector3(dx * speed, 0, dz * speed), color: pd.color, damage: hit.damage, element: hit.element, visual: pd.visual, dirX: dx, dirZ: dz, speed };
     if (this.useWorldProjectiles && typeof this.world.spawnProjectile === 'function') { const r = this.world.spawnProjectile(proj); if (r !== false) return r || proj; }
     this.projectiles.push(proj); this.emit('projectile:spawn', { proj }); return proj;
   }

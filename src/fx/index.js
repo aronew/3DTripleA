@@ -168,14 +168,14 @@ export class FX {
     if (!arc.absolute) { from += facing; to += facing; }
     const heavy = /heavy|special|charge|slam/i.test(attackId) || arc.heavy;
     const element = arc.element || elementOfWeapon(weapon);
-    let core = PALETTE.playerCore, edge = PALETTE.playerEdge, I = heavy ? 2.6 : 2.0;
+    let core = PALETTE.playerCore, edge = PALETTE.playerEdge, I = heavy ? 2.1 : 1.6;
     if (element === 'ember') { core = PALETTE.emberCore; edge = PALETTE.emberEdge; }
     else if (element === 'void') { core = PALETTE.voidCore; edge = PALETTE.voidEdge; }
     else if (element === 'arc') { core = PALETTE.arcCore; edge = PALETTE.arcEdge; }
     if (!isPlayer(entity)) { core = PALETTE.enemyCore; edge = PALETTE.enemyEdge; I *= 0.75; }
     const sweep = arc.duration ?? duration ?? (heavy ? 0.16 : 0.1);
     const dir = Math.sign(to - from) || 1;
-    this.trails.spawn({ x: p.x, z: p.z, from, to, radius: radius * 0.98, inner: radius * (heavy ? 0.3 : 0.42), y: heavy ? 0.85 : 1.05, sweep,
+    this.trails.spawn({ x: p.x, z: p.z, from, to, radius: radius * 0.98, inner: radius * (heavy ? 0.38 : 0.5), y: heavy ? 0.85 : 1.05, sweep,
       hold: heavy ? 0.12 : 0.085, core, edge, intensity: I, tilt: dir * (heavy ? -0.5 : 0.3), tail: Math.abs(to - from) > 4 ? 0.45 : 0.7, follow: entity, seed: frand() * 10 });
   }
   impact({ target, attacker, hit = {}, result = {}, point } = {}) {
@@ -195,20 +195,20 @@ export class FX {
     const s = (heavy ? 1.45 : 1) * (crit ? 1.2 : 1);
     if (blocked) { this.sparks(px, py, pz, -dx, -dz, 8, [0.8, 0.85, 0.95], { speed: 7, spread: 1.2, size: 0.17 }); this.flash(px, py, pz, 0.55, 0.07, '#cfd8e6', '#ffffff', 4, 2.5); return; }
     const spk = victimPlayer ? [1.0, 0.35, 0.18] : E.spark;
-    this.sparks(px, py, pz, dx, dz, 11 * s, spk, { speed: 10 * s, spread: 0.85, size: 0.2 * s, life: 0.3, intensity: 2.6 });
-    this.flash(px, py, pz, 0.8 * s, heavy ? 0.1 : 0.075, victimPlayer ? '#ff6a4a' : E.flash, E.flash2, 4, 2.0);
+    this.sparks(px, py, pz, dx, dz, 11 * s, spk, { speed: 10 * s, spread: 0.85, size: 0.2 * s, life: 0.32, intensity: 3.2 });
+    this.flash(px, py, pz, 0.62 * s, heavy ? 0.085 : 0.065, victimPlayer ? '#ff6a4a' : E.flash, E.flash2, 4, 1.3);
     const melee = !tagHas(tags, 'projectile') && !tagHas(tags, 'aoe');
     if (melee && !victimPlayer) {
-      const sl = this.cards.slash.spawn(px, py, pz, heavy ? 0.2 : 0.15, 1.15 * s, 0.42 * s);
+      const sl = this.cards.slash.spawn(px, py, pz, heavy ? 0.2 : 0.15, 0.95 * s, 0.36 * s);
       sl.u.uRot.value = this._screenAngle(px, py, pz, dx, dz) + Math.PI / 2 + (frand() - 0.5) * 0.5;
       sl.u.uColor.value.set(element === 'physical' ? '#bff6ff' : E.flash); sl.u.uColor2.value.set('#ffffff'); sl.u.uIntensity.value = 3; sl.u.uParam.value = (frand() - 0.5) * 0.6;
     }
     const tx = tp?.x ?? px, tz = tp?.z ?? pz;
-    this.ring(tx, tz, (heavy ? 1.5 : 0.95) * (target?.radius ? Math.max(1, target.radius / 0.5) : 1), heavy ? 0.28 : 0.2, E.ring, '#ffffff', 1.6, heavy ? 0.9 : 0.55);
+    this.ring(tx, tz, (heavy ? 1.5 : 0.95) * (target?.radius ? Math.max(1, target.radius / 0.5) : 1), heavy ? 0.28 : 0.2, E.ring, '#fff2e0', 1.0, heavy ? 0.8 : 0.45);
     if (crit) {
-      this.flash(px, py, pz, 1.4, 0.15, '#ffd36b', '#ffffff', 6, 2.4, 0);
+      this.flash(px, py, pz, 1.0, 0.12, '#ffd36b', '#fff4d0', 6, 1.6, 0);
       this.sparks(px, py + 0.1, pz, dx, dz, 8, [1.0, 0.82, 0.38], { speed: 6, spread: 3.1, up: 0.8, size: 0.16, life: 0.42, kind: KIND.SHARD, stretch: 0.01, intensity: 2.6, gravity: 6 });
-      const r = this.ring(tx, tz, 1.4, 0.3, '#ffd36b', '#fff6d8', 2.4, 0.85);
+      const r = this.ring(tx, tz, 1.5, 0.3, '#ffc24a', '#fff0c0', 1.5, 0.8);
       r.u.uRot.value = 0;
     }
     if (killed) {
@@ -266,20 +266,20 @@ export class FX {
       const map = tg.statuses; const has = map?.has ? (map.has(s.id) || map.has(s.id[0].toUpperCase() + s.id.slice(1))) : true;
       if (tg.alive === false || this.time > s.until || (!has && this.time - s.start > 0.25)) { s.target = null; continue; }
       s.next -= dt; if (s.next > 0) continue;
-      const p = posOf(tg); if (!p) continue; const h = heightOf(tg), r = (tg.radius || 0.45) * 0.8;
+      const p = posOf(tg); if (!p) continue; const h = heightOf(tg), r = (tg.radius || 0.45) * 1.1;
       const a = frand() * Math.PI * 2, ox = Math.sin(a) * r, oz = Math.cos(a) * r, y = 0.25 + frand() * h * 0.8;
       if (s.id === 'burn') {
-        s.next = 0.06 / this.k;
-        this.add.emit(p.x + ox, y, p.z + oz, ox * 0.4, 1.2 + frand() * 0.9, oz * 0.4, 1.0, 0.42, 0.1, 2.6, 0.55 + frand() * 0.3, 0.13, KIND.EMBER, -0.6, 1.2, 0, frand());
-        if (frand() < 0.3) this.add.emit(p.x + ox * 0.5, y, p.z + oz * 0.5, 0, 2.2, 0, 1.0, 0.7, 0.3, 2.2, 0.3, 0.12, KIND.SPARK, -1, 1, 0.06, frand());
+        s.next = 0.03 / this.k;
+        this.add.emit(p.x + ox, y, p.z + oz, ox * 0.4, 1.2 + frand() * 0.9, oz * 0.4, 1.0, 0.42, 0.1, 3.0, 0.55 + frand() * 0.35, 0.16, KIND.EMBER, -0.6, 1.2, 0, frand());
+        if (frand() < 0.35) this.add.emit(p.x + ox * 0.5, y, p.z + oz * 0.5, ox, 2.6, oz, 1.0, 0.6, 0.2, 2.6, 0.35, 0.16, KIND.SPARK, -1, 1, 0.06, frand());
       } else if (s.id === 'shock') {
-        s.next = 0.11 / this.k;
-        const c = this.cards.arc.spawn(p.x + ox * 0.7, y, p.z + oz * 0.7, 0.085, 0.42 + frand() * 0.25, 0.22);
-        c.u.uRot.value = frand() * Math.PI; c.u.uColor.value.set('#ffffff'); c.u.uColor2.value.set('#3fe3ff'); c.u.uIntensity.value = 3.2; c.u.uSeed.value = frand();
+        s.next = 0.07 / this.k;
+        const c = this.cards.arc.spawn(p.x + ox * 0.7, y, p.z + oz * 0.7, 0.12, 0.6 + frand() * 0.35, 0.3);
+        c.u.uRot.value = frand() * Math.PI; c.u.uColor.value.set('#ffffff'); c.u.uColor2.value.set('#3fe3ff'); c.u.uIntensity.value = 3.4; c.u.uSeed.value = frand(); if (frand() < 0.5) this.add.emit(p.x + ox, y, p.z + oz, ox * 3, 1.5, oz * 3, 0.4, 0.9, 1.0, 3, 0.18, 0.14, KIND.SPARK, 6, 2, 0.03, frand());
       } else if (s.id === 'corrode') {
-        s.next = 0.09 / this.k;
-        this.add.emit(p.x + ox, y, p.z + oz, 0, -0.2, 0, 0.55, 0.25, 1.0, 2.2, 0.5, 0.14, KIND.DRIP, 5.5, 0.5, 0.025, frand());
-        if (frand() < 0.35) this.add.emit(p.x + ox, y, p.z + oz, ox * 0.3, 0.4, oz * 0.3, 0.5, 0.2, 0.9, 1.5, 0.8, 0.14, KIND.MOTE, -0.2, 1.0, 0, frand());
+        s.next = 0.05 / this.k;
+        this.add.emit(p.x + ox, y, p.z + oz, 0, -0.2, 0, 0.6, 0.28, 1.0, 2.8, 0.55, 0.17, KIND.DRIP, 5.5, 0.5, 0.025, frand());
+        if (frand() < 0.35) this.add.emit(p.x + ox, y, p.z + oz, ox * 0.3, 0.4, oz * 0.3, 0.55, 0.22, 1.0, 2.0, 0.9, 0.18, KIND.MOTE, -0.2, 1.0, 0, frand());
       } else { s.next = 0.2; }
     }
   }
@@ -289,12 +289,12 @@ export class FX {
     this.embers(p.x, 0.15, p.z, boss ? 90 : 34, enemyRGB, { radius: (entity.radius || 0.45) * (boss ? 1.4 : 1), height: h * 0.9, rise: boss ? 2.8 : 1.9, life: boss ? 1.8 : 1.25, burst: 0.6, size: boss ? 0.2 : 0.14 });
     const sc = this.cards.scorch.spawn(p.x, 0.028, p.z, boss ? 2.2 : 1.2, boss ? 3.2 : 1.1, boss ? 3.2 : 1.1);
     sc.u.uColor.value.set('#ff8a2a'); sc.u.uColor2.value.set('#3a0a04'); sc.u.uIntensity.value = 1.6; sc.u.uSeed.value = frand(); sc.u.uAlpha.value = 0.85;
-    this.light(p.x, 1.0, p.z, isPlayer(entity) ? 0x3fe3ff : 0xff6a1a, boss ? 18 : 6, boss ? 0.8 : 0.4, boss ? 14 : 7);
-    if (boss) { this.ring(p.x, p.z, 7, 0.6, '#ff7a1a', '#fff0d0', 2.5, 1); this.ctx.gfx?.screenFlash?.('#ffd9a8', 0.35); }
+    this.light(p.x, 1.0, p.z, isPlayer(entity) ? 0x3fe3ff : 0xff6a1a, boss ? 10 : 5, boss ? 0.7 : 0.4, boss ? 12 : 7);
+    if (boss) { this.ring(p.x, p.z, 6, 0.6, '#ff7a1a', '#ffd9a8', 1.4, 0.9); if (this.settings?.get?.('flashes') !== false) this.ctx.gfx?.screenFlash?.('#ffd9a8', 0.2); }
   }
   bossPhase({ boss } = {}) {
     const p = posOf(boss); if (p) { this.ring(p.x, p.z, 6, 0.55, '#d2243a', '#ff7a1a', 2.6, 1); this.embers(p.x, 0.2, p.z, 40, [1, 0.4, 0.1], { radius: 1.5, height: 3, rise: 2.5, life: 1.4 }); }
-    this.ctx.gfx?.screenFlash?.('#ff6a3a', 0.22);
+    if (this.settings?.get?.('flashes') !== false) this.ctx.gfx?.screenFlash?.('#ff6a3a', 0.15);
   }
   hitPlayer({ hit } = {}) { /* player:damaged — hit already rendered by `hit`; reserved for vignette (UI owns) */ }
 

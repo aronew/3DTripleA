@@ -60,7 +60,7 @@ export const AFFIXES = [
   { id: 'ranged_burn', kind: 'proc', exclusive: true, name: 'Tracer', text: 'Every 4th sidearm shot ignites ({v} Burn)', param: 'stacks', tiers: [[1, 1], [2, 2], [3, 3]], slots: ['sidearm'], weight: 5, tags: ['ember', 'ranged'], group: 'ranged_proc', minRarity: 'refined',
     proc: { trigger: 'ranged_shot', every: 4, effect: 'apply_status', status: 'burn' } },
   // Relic-rarity signature
-  { id: 'covenant_brand', kind: 'proc', exclusive: true, signature: true, name: 'Covenant-Branded', text: 'Statuses you apply gain +{v} stack', param: 'stacks', tiers: [[1, 1]], slots: ['weapon', 'relic'], weight: 3, tags: ['ember', 'arc', 'void'], group: 'signature', minRarity: 'relic',
+  { id: 'covenant_brand', kind: 'proc', exclusive: true, signature: true, name: 'Covenant-Branded', text: 'Statuses you apply gain +{v} stack', param: 'stacks', tiers: [[1, 1]], slots: ['weapon', 'sidearm', 'relic'], weight: 3, tags: ['ember', 'arc', 'void'], group: 'signature', minRarity: 'relic',
     proc: { trigger: 'status_apply', effect: 'extra_stacks' } },
   { id: 'ember_heart', kind: 'proc', exclusive: true, signature: true, name: 'Heartfire', text: 'Below 35% HP, gain {v}% damage and attacks Burn', param: 'damagePct', tiers: [[20, 30]], slots: ['armor', 'relic', 'charm'], weight: 3, tags: ['ember'], group: 'signature', minRarity: 'relic',
     proc: { trigger: 'low_hp', threshold: 0.35, effect: 'buff', status: 'burn' } },

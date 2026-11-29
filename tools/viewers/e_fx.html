@@ -62,7 +62,7 @@ function dummy(x, z, { team = 'enemy', kind = team === 'player' ? 'player' : 'en
   const eye = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.05), new THREE.MeshBasicMaterial({ color: team === 'player' ? 0x3fe3ff : 0xff5a2a })); eye.position.set(0, 1.64, 0.2);
   root.add(b, h, eye); scene.add(root);
   const ent = { kind, team, pos: root.position, facing, radius: 0.45 * scale, alive: true, statuses: new Map(), root,
-    rig: { height: 1.8 * scale, root, setTint(c, a) { mat.emissive.copy(c).multiplyScalar(a * 0.45); } } };
+    rig: { height: 1.8 * scale, root, setTint(c, a) { mat.emissive.copy(c).multiplyScalar(a * 0.22); } } };
   return ent;
 }
 

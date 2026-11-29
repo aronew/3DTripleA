@@ -2,7 +2,7 @@
 // Shape = { type:'circle'|'sector'|'line'|'ring', x, z, r, angle (full arc, rad), facing (rad), len, width, inner }
 //   circle: centre (x,z), radius r
 //   sector: apex (x,z), radius r, full opening `angle`, centred on `facing`
-//   line:   starts at (x,z), runs `len` along `facing`, total width `width` (a capsule-less rectangle)
+//   line:   capsule — segment from (x,z) running `len` along `facing`, radius width/2 (rounded ends; matches fx decals)
 //   ring:   annulus centred (x,z) between `inner` and `r`
 // `pad` = target radius allowance. We use ~0.6× target radius: standing with your centre just outside the decal edge is safe.
 export const HIT_PAD_FACTOR = 0.6;
@@ -29,8 +29,9 @@ export function shapeContains(s, px, pz, pad = 0) {
     }
     case 'line': {
       const fx = Math.sin(s.facing), fz = Math.cos(s.facing);
-      const along = dx * fx + dz * fz; const perp = Math.abs(dx * fz - dz * fx);
-      return along >= -pad && along <= s.len + pad && perp <= s.width / 2 + pad;
+      const along = Math.max(0, Math.min(s.len, dx * fx + dz * fz));
+      const ex = dx - fx * along, ez = dz - fz * along; const rr = s.width / 2 + pad;
+      return ex * ex + ez * ez <= rr * rr;
     }
     default: return false;
   }

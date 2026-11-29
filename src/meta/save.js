@@ -29,6 +29,7 @@ export function defaultProfile({ seed = 'warden', now = 0 } = {}) {
     unlocks: { weapons: [], planets: ['kharon'], blueprints: [] },
     hub: { stage: 0, shopVisit: 0, forgeOps: 0 },
     quests: createQuestState(),
+    stash: { capacity: 30, items: [] }, // hub storage (UI owner H moves items here); always persists
     codex: [],
     stats: { runs: 0, deaths: 0, extractions: 0, kills: 0, bossKills: {}, deepest: {}, statusCounts: {} },
     run: null,
@@ -115,6 +116,12 @@ export function repairProfile(data, { now = 0 } = {}) {
     p.inventory.items.push(createItem({ id: 'starter_glaive_r', baseId: 'ember_glaive' })); repairs.push('restored starter weapon');
   }
   autoEquipEmpty(p.inventory);
+  // stash
+  if (isObj(data.stash) && Array.isArray(data.stash.items)) {
+    const seen = new Set(p.inventory.items.map((i) => i.id));
+    p.stash.capacity = Math.round(num(data.stash.capacity, 30, 8, 500));
+    for (const raw of data.stash.items) { const it = repairItem(raw, repairs); if (it && !seen.has(it.id)) { seen.add(it.id); p.stash.items.push(it); } }
+  }
   // unlocks
   const arr = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   p.unlocks.weapons = [...new Set(arr(data.unlocks?.weapons).filter((w) => getBase(w)))];

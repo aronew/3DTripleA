@@ -8,12 +8,9 @@ import { clearPath } from './nav.js';
 import { TELEGRAPH_MIN, PROJECTILE_DEFS, COLORS, scaling, attackById } from './defs.js';
 import { createRig } from './rig.js';
 import { BRAINS } from './behaviors.js';
+import { computeDamage, applyStatus, tickCombatant, statusStacks, moveMult } from '../combat/damage.js';
 
-const STATUS = {
-  burn: { max: 5, dps: 3, tick: 0.5 },
-  shock: { max: 1, slow: 0.6, turn: 0.7 },
-  corrode: { max: 5, shred: 8, amp: 0.06 },
-};
+const FLASH = 0.12;
 const SPAWN_TIME = 0.55, ALERT_TIME = 0.35, DESPAWN_AFTER = 1.6;
 
 export class Enemy {
@@ -22,7 +19,9 @@ export class Enemy {
     this.sys = sys; this.world = sys.world; this.def = def; this.type = def.type;
     this.id = opts.id ?? sys.nextId(this.type);
     this.kind = opts.kind || 'enemy'; this.team = 'enemy';
-    this.pos = new THREE.Vector3(x, 0, z); this.vel = new THREE.Vector3(); this.kb = { x: 0, z: 0 };
+    this.pos = new THREE.Vector3(x, 0, z); this.vel = new THREE.Vector3(); this.knock = new THREE.Vector3();
+    this.worldManaged = false; // GameWorld: this entity integrates, separates and ticks statuses itself (EnemySystem)
+    this.poiseTimer = 0; this.staggerT = 0; this.staggerTime = def.staggerTime; this.godMode = false; this.flashT = 0; this.hitReact = null; this.corpseTime = 1.6;
     this.radius = def.radius; this.mass = def.mass; this.height = def.height;
     const sc = scaling(opts.depth ?? sys.depth, opts.intensity ?? sys.intensity);
     this.maxHp = Math.round(def.hp * sc.hp * (opts.hpMult ?? 1)); this.hp = this.maxHp; this.dmgMult = sc.damage * (opts.damageMult ?? 1);
@@ -39,7 +38,7 @@ export class Enemy {
     this.flank = p ? Math.atan2(x - p.pos.x, z - p.pos.z) : 0; this.strafeSign = sys.rng.next() < 0.5 ? -1 : 1; this.strafeT = 0;
     this.losT = 0; this.los = true; this.directT = 0; this.direct = true; this.wp = { x: 0, z: 0, ok: false };
     this.stuckT = 0; this.nudgeT = 0; this.nudgeSign = 1; this.lastX = x; this.lastZ = z; this.progT = 0;
-    this.flinchT = 0; this.sinceHit = 99; this.deathT = 0; this.removed = false; this.cause = null;
+    this.flinchT = 0; this.sinceHit = 99; this.flashColor = 0xffffff; this.deathT = 0; this.removed = false; this.cause = null;
     this.stepAcc = 0; this.lastToken = null; this.wallStunned = false;
     this.brain = BRAINS[def.brain || def.role] || BRAINS.melee;
     // rig
@@ -60,7 +59,6 @@ export class Enemy {
     if (!this.alive) { this.deathT += dt; this.integrate(dt, true); if (this.deathT > DESPAWN_AFTER && !this.removed) this.sys.despawn(this); return; }
     this.tickStatuses(dt); if (!this.alive) return;
     for (const k in this.cooldowns) if (this.cooldowns[k] > 0) this.cooldowns[k] -= dt;
-    if (this.sinceHit > 2 && this.poise < this.maxPoise && this.state !== 'stagger') this.poise = Math.min(this.maxPoise, this.poise + this.maxPoise * 0.3 * dt);
     this.wish.speed = 0; this.wantFacing = null; this.turnMult = 1;
     const tgt = this.sys.target();
     switch (this.state) {
@@ -135,25 +133,24 @@ export class Enemy {
 
   /** Integrate wish + knockback through collision (never ends inside solids). */
   integrate(dt, dead) {
-    const def = this.def; const shock = this.statuses.get('shock');
-    const slow = shock ? STATUS.shock.slow : 1; const col = this.sys.col;
+    const def = this.def; const slow = moveMult(this); const col = this.sys.col;
     let tvx = 0, tvz = 0;
     if (!dead && this.wish.speed > 0 && !this.rooted) { tvx = this.wish.x * this.wish.speed * slow; tvz = this.wish.z * this.wish.speed * slow; }
     const a = Math.min(1, (def.accel || 15) * dt);
     this.vel.x += (tvx - this.vel.x) * a; this.vel.z += (tvz - this.vel.z) * a;
     if (this.state === 'stagger' || this.state === 'flinch') { this.vel.x *= 0.8; this.vel.z *= 0.8; }
-    const kd = Math.exp(-8 * dt); this.kb.x *= kd; this.kb.z *= kd; if (Math.abs(this.kb.x) + Math.abs(this.kb.z) < 0.05) { this.kb.x = 0; this.kb.z = 0; }
-    const mx = (this.vel.x + this.kb.x) * dt, mz = (this.vel.z + this.kb.z) * dt;
+    const kd = Math.exp(-9 * dt); this.knock.x *= kd; this.knock.z *= kd; if (Math.abs(this.knock.x) + Math.abs(this.knock.z) < 0.05) { this.knock.x = 0; this.knock.z = 0; }
+    const mx = (this.vel.x + this.knock.x) * dt, mz = (this.vel.z + this.knock.z) * dt;
     const ox = this.pos.x, oz = this.pos.z;
     if (mx !== 0 || mz !== 0) {
-      if (col) { const r = col.move(ox, oz, this.radius, mx, mz); this.pos.x = r.x; this.pos.z = r.z; if (r.hitWall) { this.kb.x = 0; this.kb.z = 0; this.vel.x = (r.x - ox) / dt; this.vel.z = (r.z - oz) / dt; this.lastHitWall = true; } else this.lastHitWall = false; }
+      if (col) { const r = col.move(ox, oz, this.radius, mx, mz); this.pos.x = r.x; this.pos.z = r.z; if (r.hitWall) { this.knock.x = 0; this.knock.z = 0; this.vel.x = (r.x - ox) / dt; this.vel.z = (r.z - oz) / dt; this.lastHitWall = true; } else this.lastHitWall = false; }
       else { this.pos.x += mx; this.pos.z += mz; }
     } else this.lastHitWall = false;
     // facing
     let want = this.wantFacing;
     if (want == null && !dead && this.state !== 'attack' && (Math.abs(this.vel.x) + Math.abs(this.vel.z)) > 0.3) want = Math.atan2(this.vel.x, this.vel.z);
     if (want != null && !(this.state === 'attack' && this.atk && this.atk.phase !== 'aim')) {
-      const diff = wrapAngle(want - this.facing); const maxT = (def.turnRate || 6) * (shock ? STATUS.shock.turn : 1) * this.turnMult * dt;
+      const diff = wrapAngle(want - this.facing); const maxT = (def.turnRate || 6) * (0.5 + 0.5 * slow) * this.turnMult * dt;
       this.facing = wrapAngle(this.facing + Math.max(-maxT, Math.min(maxT, diff)));
     }
     // stuck detection (wants to move but makes no progress) → sidestep nudge
@@ -209,7 +206,7 @@ export class Enemy {
     } else if (A.phase === 'recover') {
       this.superArmor = false;
       const rec = this.wallStunned ? this.def.wallStun : a.recover;
-      if (A.t >= rec * (this.statuses.has('shock') ? 1.25 : 1)) {
+      if (A.t >= rec * (statusStacks(this, 'shock') > 0 ? 1.25 : 1)) {
         this.wallStunned = false;
         const nextId = a.combo; const next = nextId ? attackById(this.def, nextId) : null;
         if (next && tgt && tgt.alive && Math.sqrt(this.dist2(tgt)) <= next.range[1] + 0.5 && this.sys.tokens.holds(a.token, this)) { this.startAttack(next); return; }
@@ -306,61 +303,74 @@ export class Enemy {
   }
 
   // ---------------------------------------------------------------- damage
-  /** Entity contract. hit.dir = direction from attacker toward this target (knockback direction). */
+  /**
+   * Entity contract. hit.dir = direction from attacker toward this target. Numbers follow combat/damage.js
+   * (computeDamage: crit, resist, armor, Corrode); enemy-specific rules layered on top: Sentinel frontal shield,
+   * flinch (small enemies), poise stagger (big ones), super-armor windows, punish bonus while staggered/wall-stunned.
+   * Called via GameWorld.dealHit (which emits hit/status:apply/hitstop) — we apply our own knockback (unmanaged entity).
+   */
   takeHit(hit) {
-    if (!this.alive || this.invulnerable) return { damage: 0, killed: false, staggered: false, blocked: false, immune: true };
-    let dmg = hit.damage || 0, pd = hit.poiseDamage || 0, blocked = false;
+    const r = { damage: 0, killed: false, staggered: false, blocked: false, evaded: false, immune: false, crit: !!hit.crit, knockback: 0, status: null, poiseBroken: false };
+    if (!this.alive) return r;
+    if (this.invulnerable) { r.evaded = true; r.immune = true; return r; }
+    let mult = 1, pmult = 1;
     const sh = this.def.shield;
-    if (sh && this.state !== 'stagger' && !(this.atk && this.wallStunned)) {
-      const dx = -(hit.dir?.x || 0), dz = -(hit.dir?.z || 0); let inc;
+    if (sh && this.state !== 'stagger' && !this.wallStunned && !(hit.tags && [].concat(hit.tags instanceof Set ? [...hit.tags] : hit.tags).includes('unblockable'))) {
+      const dx = -(hit.dir?.x || 0), dz = -(hit.dir?.z || 0); let inc = null;
       if (Math.abs(dx) + Math.abs(dz) > 1e-4) inc = Math.atan2(dx, dz); else if (hit.attacker?.pos) inc = Math.atan2(hit.attacker.pos.x - this.pos.x, hit.attacker.pos.z - this.pos.z);
-      if (inc != null && Math.abs(wrapAngle(inc - this.facing)) <= sh.arc / 2) { blocked = true; dmg *= sh.damageMult; pd *= sh.poiseMult; }
+      if (inc != null && Math.abs(wrapAngle(inc - this.facing)) <= sh.arc / 2) { r.blocked = true; mult = sh.damageMult; pmult = sh.poiseMult; }
     }
-    dmg = this.sys.mitigate(this, dmg, hit.element || 'physical');
-    if (this.state === 'stagger' || this.wallStunned) dmg *= 1.25;
-    dmg = hit.damage > 0 ? Math.max(1, Math.round(dmg)) : 0;
-    this.hp -= dmg; this.sinceHit = 0;
-    if (hit.status && !blocked) this.applyStatus(hit.status.id, hit.status.stacks || 1, hit.status.duration || 3);
-    try { this.rig.setTint?.(blocked ? COLORS.shield : 0xffffff, blocked ? 0.6 : 0.9); } catch { /* rig optional */ }
+    if (this.state === 'stagger' || this.wallStunned) mult *= this.punishMult ?? 1.25;
+    let dmg = hit.damage > 0 ? Math.max(1, Math.round(computeDamage(hit, this) * mult)) : 0;
+    if (this.godMode) dmg = 0;
+    dmg = this.modifyDamage ? this.modifyDamage(dmg, hit) : dmg;
+    r.damage = dmg; this.hp = Math.max(0, this.hp - dmg); this.sinceHit = 0;
+    if (hit.status && !r.blocked) { const fresh = !this.statuses.has(hit.status.id); applyStatus(this, hit.status, hit.attacker || null); r.status = hit.status.id; if (fresh && !this._inDealHit) this.sys.emit('status:apply', { target: this, id: hit.status.id }); }
+    this.flashT = FLASH; this.flashColor = r.blocked ? COLORS.shield : 0xffffff;
     const hr = this._hitReact; const dl = this.toLocal(hit.dir?.x || 0, hit.dir?.z || 0); hr.dirLocal.x = dl.x; hr.dirLocal.z = dl.z; hr.strength = Math.min(1, 0.3 + dmg / Math.max(20, this.maxHp * 0.3)); hr.t = 0;
     if (this.state === 'idle' || this.state === 'patrol' || this.state === 'alert') this.aggro();
-    if (this.hp <= 0) { this.hp = 0; this.die(hit, 'killed'); return { damage: dmg, killed: true, staggered: false, blocked }; }
-    let staggered = false;
-    this.poise -= this.superArmor ? pd * 0.5 : pd;
-    if (this.poise <= 0 && this.state !== 'stagger' && !(this.superArmor && this.def.weight === 'heavy' && this.poise > -this.maxPoise * 0.5)) {
-      staggered = true; this.cancelAttack(); this.setState('stagger'); this.poise = 0;
-      this.sys.emit('enemy:stagger', { entity: this });
+    if (this.hp <= 0) { r.killed = true; this.die(hit, 'killed'); return r; }
+    // poise
+    const pd = (hit.poiseDamage || 0) * pmult;
+    if (pd > 0) {
+      this.poiseTimer = 2.0;
+      if (this.superArmor) this.poise = Math.max(1, this.poise - pd * 0.5); // super armor erodes but can't break
+      else this.poise -= pd;
+    }
+    if (this.poise <= 0 && this.state !== 'stagger') {
+      r.staggered = true; r.poiseBroken = true; this.cancelAttack(); this.setState('stagger'); this.poise = 0;
+      this.sys.emit('enemy:stagger', { entity: this }); this.onStagger?.();
     } else if (this.def.flinch && !this.superArmor && dmg > 0 && this.state !== 'stagger' && this.state !== 'spawn') {
       this.cancelAttack(); this.setState('flinch');
     }
-    if (!this.superArmor && !this.rooted && hit.knockback) {
-      const k = hit.knockback / Math.max(0.5, this.mass); const dx = hit.dir?.x || 0, dz = hit.dir?.z || 0; const l = Math.hypot(dx, dz);
-      if (l > 1e-4) { this.kb.x += (dx / l) * k; this.kb.z += (dz / l) * k; }
-    }
-    return { damage: dmg, killed: false, staggered, blocked };
+    let kb = (hit.knockback || 0) / Math.max(0.5, this.mass);
+    if (this.superArmor || this.rooted) kb *= this.rooted ? 0 : 0.15; if (r.staggered) kb *= 1.35; if (r.blocked) kb *= 0.5;
+    r.knockback = Math.min(18, kb);
+    if (r.knockback > 0) { const dx = hit.dir?.x || 0, dz = hit.dir?.z || 0; const l = Math.hypot(dx, dz); if (l > 1e-4) { this.knock.x += (dx / l) * r.knockback; this.knock.z += (dz / l) * r.knockback; } }
+    this.afterHit?.(hit, r);
+    return r;
   }
   toLocal(x, z) { const c = Math.cos(-this.facing), s = Math.sin(-this.facing); return { x: x * c + z * s, z: -x * s + z * c }; }
-  applyStatus(id, stacks, duration) {
-    const cfg = STATUS[id]; if (!cfg) return; let st = this.statuses.get(id); const fresh = !st;
-    if (!st) { st = { id, stacks: 0, time: 0, tick: 0 }; this.statuses.set(id, st); }
-    st.stacks = Math.min(cfg.max, st.stacks + stacks); st.time = Math.max(st.time, duration);
-    if (fresh) this.sys.emit('status:apply', { target: this, id });
-  }
   tickStatuses(dt) {
-    if (this.statuses.size === 0) return;
-    for (const [id, st] of this.statuses) {
-      st.time -= dt;
-      if (id === 'burn') { st.tick += dt; if (st.tick >= STATUS.burn.tick) { st.tick -= STATUS.burn.tick; const d = Math.max(1, Math.round(STATUS.burn.dps * st.stacks * STATUS.burn.tick * (1 - (this.resist.ember || 0) * 0.5))); this.hp -= d; this.sys.emit('status:tick', { target: this, id, damage: d }); if (this.hp <= 0) { this.hp = 0; this.die(null, 'burn'); return; } } }
-      if (st.time <= 0) this.statuses.delete(id);
+    const dot = tickCombatant(this, dt); // statuses + poise regen (combat/damage.js rules)
+    if (dot > 0) {
+      this.flashT = Math.max(this.flashT, 0.05); this.flashColor = 0xff7a1a;
+      const burn = this.statuses.get('burn');
+      this.sys.emit('hit', { target: this, attacker: burn?.source || null, hit: { damage: dot, element: 'ember', tags: ['dot'], dir: { x: 0, z: 0 } }, result: { damage: dot, killed: this.hp <= 0, staggered: false, blocked: false, dot: true }, point: { x: this.pos.x, y: 1.2, z: this.pos.z } });
+      if (this.hp <= 0) { this.alive = true; this.die(null, 'burn'); }
     }
   }
   die(hit, cause) {
-    if (!this.alive) return;
-    this.alive = false; this.cause = cause; this.cancelAttack(); this.superArmor = false; this.invulnerable = false;
-    this.setState('dead'); this.deathT = 0; this.sys.tokens.releaseAll(this);
-    if (hit?.knockback) { const l = Math.hypot(hit.dir?.x || 0, hit.dir?.z || 0) || 1; this.kb.x += ((hit.dir?.x || 0) / l) * hit.knockback * 0.5; this.kb.z += ((hit.dir?.z || 0) / l) * hit.knockback * 0.5; }
-    this.sys.emit('death', { entity: this, cause, killer: hit?.attacker || null });
+    if (this._dead) return; this._dead = true;
+    this.alive = false; this.cause = cause; this.cancelAttack(); this.superArmor = false; this.invulnerable = false; this.rooted = false;
+    this.setState('dead'); this.deathT = 0; this.sys.tokens.releaseAll(this); this.sys.stats.killed++;
+    if (hit?.knockback) { const l = Math.hypot(hit.dir?.x || 0, hit.dir?.z || 0) || 1; this.knock.x += ((hit.dir?.x || 0) / l) * hit.knockback * 0.4; this.knock.z += ((hit.dir?.z || 0) / l) * hit.knockback * 0.4; }
+    this.sys.emit('death', { entity: this, hit: hit || null, cause, killer: hit?.attacker || null });
+    this.onDie?.(hit, cause);
   }
+  /** GameWorld hooks */
+  onRemoved() { this.sys._forget(this); }
+  dispose() { this.rig?.dispose?.(); }
 
   // ---------------------------------------------------------------- visuals
   syncRoot() { if (this.root) { this.root.position.set(this.pos.x, 0, this.pos.z); this.root.rotation.y = this.facing; } }
@@ -379,6 +389,7 @@ export class Enemy {
     } else if (this.state === 'spawn') { const act = this._action; act.name = 'spawn'; act.t = Math.min(1, this.stateT / SPAWN_TIME); act.phase = 'active'; st.action = act; }
     else st.action = null;
     const hr = this._hitReact; if (hr.strength > 0) { hr.t += dt * 4; if (hr.t >= 1) { hr.strength = 0; st.hitReact = null; } else st.hitReact = hr; } else st.hitReact = null;
+    if (this.flashT > 0 || this._flashOn) { this.flashT = Math.max(0, this.flashT - dt); const a = this.flashT / FLASH; try { this.rig.setTint?.(this.flashColor, a * 0.85); } catch { /* optional */ } this._flashOn = a > 0; }
     try { this.rig.update(dt, st); } catch (e) { if (!this._rigErr) { this._rigErr = true; console.warn('[enemies] rig.update failed', this.type, e); } }
   }
   /** UI-friendly snapshot. */

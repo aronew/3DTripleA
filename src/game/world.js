@@ -35,9 +35,15 @@ export class GameWorld {
   }
 
   // ---------------------------------------------------------------- entities
+  /**
+   * Entities with `worldManaged === true` (player, lab dummies, createEntity()) are fully simulated here:
+   * movement/knockback integration, statuses/DoT, flash, corpse cleanup. Other entities (e.g. the EnemySystem's
+   * enemies) integrate themselves; the world only calls their hooks, separates them from managed entities and
+   * routes hits.
+   */
   addEntity(e) {
     if (this.entities.includes(e)) return e;
-    initCombatant(e);
+    if (e.worldManaged) initCombatant(e);
     e.vel ??= new THREE.Vector3(); e.knock ??= new THREE.Vector3(); e.flashT ??= 0; e.deadT ??= 0; e.radius ??= 0.45;
     this.entities.push(e);
     if (e.kind === 'player') this.player = e; else if (e.team === 'enemy') this.enemies.push(e);
@@ -92,28 +98,33 @@ export class GameWorld {
    * Resolve a hit on a target: damage rules, knockback, flash, hit-react, statuses, events, hit-stop.
    * @returns result from target.takeHit (augmented) or null if not applicable
    */
-  dealHit(target, hit, point = null) {
+  dealHit(target, hit, point = null, opts = null) {
     if (!target?.alive) return null;
-    const wasStacks = statusStacks(target, 'shock');
-    const result = target.takeHit ? target.takeHit(hit) : null;
+    const managed = !!target.worldManaged;
+    const wasStacks = target.statuses ? statusStacks(target, 'shock') : 0;
+    target._inDealHit = true;
+    let result; try { result = target.takeHit ? target.takeHit(hit) : null; } finally { target._inDealHit = false; }
     if (!result) return null;
-    if (result.evaded) { this.events?.emit('evade', { target, attacker: hit.attacker, hit }); return result; }
+    if (result.evaded || result.immune) { result.evaded = true; this.events?.emit('evade', { target, attacker: hit.attacker, hit }); return result; }
     const dir = hit.dir || { x: 0, z: 1 };
-    // knockback impulse (world integrates it through collision → never through walls)
-    if (result.knockback > 0 && target.pushable !== false) {
+    // knockback impulse (world integrates it through collision → never through walls). Unmanaged entities apply their own.
+    if (managed && result.knockback > 0 && target.pushable !== false) {
       target.knock.x += dir.x * result.knockback; target.knock.z += dir.z * result.knockback;
       const s = Math.hypot(target.knock.x, target.knock.z); if (s > 18) { target.knock.x *= 18 / s; target.knock.z *= 18 / s; }
     }
-    target.flashT = HIT_FLASH;
-    // directional additive flinch in character space
-    const f = target.facing || 0, sf = Math.sin(f), cf = Math.cos(f);
-    const lx = dir.x * cf - dir.z * sf, lz = dir.x * sf + dir.z * cf;
-    target.hitReact = { dirLocal: { x: lx, z: lz }, strength: Math.min(1, 0.35 + result.damage / 40 + (hit.poiseDamage || 0) / 60), t: 0 };
-    target.hitReactT = 0;
+    if (managed) {
+      target.flashT = HIT_FLASH;
+      // directional additive flinch in character space
+      const f = target.facing || 0, sf = Math.sin(f), cf = Math.cos(f);
+      const lx = dir.x * cf - dir.z * sf, lz = dir.x * sf + dir.z * cf;
+      target.hitReact = { dirLocal: { x: lx, z: lz }, strength: Math.min(1, 0.35 + result.damage / 40 + (hit.poiseDamage || 0) / 60), t: 0 };
+      target.hitReactT = 0;
+    }
     target.onHurt?.(hit, result, this);
     const p = point || { x: target.pos.x - dir.x * (target.radius || 0.4) * 0.6, y: (target.height || 1.8) * 0.55, z: target.pos.z - dir.z * (target.radius || 0.4) * 0.6 };
-    this.events?.emit('hit', { target, attacker: hit.attacker, hit, result, point: p });
-    if (result.status) this.events?.emit('status:apply', { target, id: result.status, stacks: statusStacks(target, result.status) });
+    if (!opts?.silent) this.events?.emit('hit', { target, attacker: hit.attacker, hit, result, point: p });
+    const stId = result.status ?? (hit.status && !result.blocked && result.damage > 0 ? hit.status.id : null);
+    if (stId && !opts?.silent) this.events?.emit('status:apply', { target, id: stId, stacks: target.statuses ? statusStacks(target, stId) : 1 });
     if (target.kind === 'player') { this.events?.emit('player:damaged', { hit, result }); }
     // hit-stop (only for hits involving the player — enemy-on-enemy friendly fire stays snappy)
     const involvesPlayer = hit.attacker?.kind === 'player' || target.kind === 'player';
@@ -123,7 +134,7 @@ export class GameWorld {
       this.ctx?.engine?.addHitstop?.(hs);
     }
     if (hit.cameraKick && hit.attacker?.kind === 'player') this.events?.emit('camera:kick', { dir, strength: hit.cameraKick });
-    if (result.killed) this._onKilled(target, hit);
+    if (result.killed && managed) this._onKilled(target, hit);
     // Shock chains: an arc hit on an already-shocked target jumps to the nearest other hostile.
     if (hit.element === 'arc' && wasStacks >= 2 && !hasTag(hit, 'chain') && result.damage > 0) {
       const other = this.nearest(target.pos.x, target.pos.z, STATUS_DEFS.shock.chainRange, target.team, target);
@@ -211,6 +222,7 @@ export class GameWorld {
     const ents = this.entities;
     // 1) statuses / poise / DoT
     for (const e of ents) {
+      if (!e.worldManaged) continue;
       if (!e.alive) { e.deadT += dt; continue; }
       const dot = tickCombatant(e, dt);
       if (dot > 0) {
@@ -225,6 +237,7 @@ export class GameWorld {
     // 3) integrate movement + knockback through static collision
     const col = this.collision, kd = Math.exp(-KNOCK_DECAY * dt);
     for (const e of ents) {
+      if (!e.worldManaged) continue;
       const mx = (e.vel.x + e.knock.x) * dt, mz = (e.vel.z + e.knock.z) * dt;
       if (mx !== 0 || mz !== 0) {
         const r = col.move(e.pos.x, e.pos.z, e.radius, mx, mz); e.pos.x = r.x; e.pos.z = r.z; e.hitWall = r.hitWall;
@@ -239,7 +252,7 @@ export class GameWorld {
     // 6) projectiles
     this._updateProjectiles(dt);
     // 7) corpse cleanup
-    for (let i = ents.length - 1; i >= 0; i--) { const e = ents[i]; if (!e.alive && e.kind !== 'player' && !e.keepCorpse && e.deadT > (e.corpseTime ?? 3)) this.removeEntity(e); }
+    for (let i = ents.length - 1; i >= 0; i--) { const e = ents[i]; if (e.worldManaged && !e.alive && e.kind !== 'player' && !e.keepCorpse && e.deadT > (e.corpseTime ?? 3)) this.removeEntity(e); }
   }
   _separate() {
     const ents = this.entities, n = ents.length, col = this.collision;
@@ -247,6 +260,7 @@ export class GameWorld {
       const a = ents[i]; if (!a.alive || a.ghost || a.solidToChars === false) continue;
       for (let j = i + 1; j < n; j++) {
         const b = ents[j]; if (!b.alive || b.ghost || b.solidToChars === false) continue;
+        if (!a.worldManaged && !b.worldManaged) continue; // unmanaged groups (enemy system) separate themselves
         const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, rr = a.radius + b.radius, d2 = dx * dx + dz * dz;
         if (d2 >= rr * rr) continue;
         let d = Math.sqrt(d2), nx, nz; if (d < 1e-5) { nx = 1; nz = 0; d = 0; } else { nx = dx / d; nz = dz / d; }
@@ -285,6 +299,7 @@ export class GameWorld {
   /** Per rendered frame: sync visuals, hit flash, debug overlay. */
   update(realDt) {
     for (const e of this.entities) {
+      if (!e.worldManaged) { e.update?.(realDt, this); continue; }
       if (e.root) { e.root.position.x = e.pos.x; e.root.position.z = e.pos.z; e.root.rotation.y = e.facing; }
       if (e.flashT > 0 || e._flashOn) {
         e.flashT = Math.max(0, e.flashT - realDt);
@@ -296,7 +311,7 @@ export class GameWorld {
   }
   /** Called by scenes during hit-stop (sim frozen) so rigs can hold poses and flashes can still read. */
   hitstopUpdate(realDt) {
-    for (const e of this.entities) if (e.flashT > 0) { e.rig?.setTint?.(0xffffff, 0.85); }
+    for (const e of this.entities) if (e.worldManaged && e.flashT > 0) { e.rig?.setTint?.(0xffffff, 0.85); }
     this.debug?.draw(this);
   }
   setDebug(on) {

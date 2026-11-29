@@ -1,0 +1,172 @@
+// The Anvil Sovereign — Planet 1 boss. Colossal forge-priest automaton.
+// Learnable, phase-scripted pattern cycles (range-aware substitutions), stagger bar, phase transitions (boss:phase).
+//  P1 (100–66%): hammer slam (circle), sweeping arc (sector), ember wave lines (3 travelling waves)
+//  P2 (≤66%):   + summons (husks/swarmlings through spawn telegraphs) + forge vents (delayed eruptions under/near player)
+//  P3 (≤33%):   enraged (faster recovery, +move speed): slam→slam→sweep combos, 5-line waves, arena ring hazard every ~9 s
+// Every boss telegraph is ≥ 0.7 s.
+import { Enemy } from './enemy.js';
+import { makeShape } from './shapes.js';
+import { registerBossFactory } from './system.js';
+import { COLORS, ENEMY_DEFS } from './defs.js';
+import { TOKEN_CAPS } from './tokens.js';
+
+const D = Math.PI / 180;
+export const BOSS_DEFS = {
+  anvil_sovereign: {
+    type: 'anvil_sovereign', name: 'The Anvil Sovereign', planet: [1], role: 'boss', weight: 'boss',
+    hp: 2400, armor: 30, resist: { physical: 0.1, ember: 0.6, arc: 0, void: 0 }, poise: 320, mass: 40, radius: 1.6, height: 5.2,
+    speed: 2.3, accel: 8, turnRate: 2.0, aggroRange: 40, flinch: false, staggerTime: 3.2, punishMult: 1.4, color: 0x3a2c26,
+    phaseAt: [0.66, 0.33], transitionTime: 1.8, arenaRadius: 13,
+    attacks: [
+      { id: 'slam', kind: 'melee', token: 'boss', range: [0, 7], aim: 0.35, telegraph: 1.0, active: 0.15, recover: 1.1, cooldown: 0,
+        shape: { type: 'circle', r: 3.4, offset: 3.4 }, damage: 25, element: 'physical', poiseDamage: 35, knockback: 10, hitstop: 0.1, shake: 0.5 },
+      { id: 'sweep', kind: 'melee', token: 'boss', range: [0, 6.2], aim: 0.3, telegraph: 1.0, active: 0.2, recover: 1.0, cooldown: 0,
+        shape: { type: 'sector', r: 6.4, angle: 200 * D, offset: -0.4 }, damage: 20, element: 'physical', poiseDamage: 25, knockback: 9, hitstop: 0.08, shake: 0.3 },
+      { id: 'wave', kind: 'projectile', token: 'boss', range: [0, 40], aim: 0.3, telegraph: 0.9, active: 0.1, recover: 0.9, cooldown: 0,
+        projectile: 'ember_wave', count: 3, spread: 24 * D, shape: { type: 'line', width: 1.6, offset: 1.6 } },
+      { id: 'wave5', kind: 'projectile', token: 'boss', range: [0, 40], aim: 0.25, telegraph: 0.85, active: 0.1, recover: 0.8, cooldown: 0,
+        projectile: 'ember_wave', count: 5, spread: 20 * D, shape: { type: 'line', width: 1.6, offset: 1.6 } },
+      { id: 'vents', kind: 'vents', token: 'boss', range: [0, 40], aim: 0.3, telegraph: 1.1, active: 0.4, recover: 0.6, cooldown: 0,
+        count: 4, r: 1.7, damage: 14, element: 'ember', poiseDamage: 15, knockback: 5, hitstop: 0.06, status: { id: 'burn', stacks: 2, duration: 3 } },
+      { id: 'summon', kind: 'summon', token: 'boss', range: [0, 40], aim: 0.25, telegraph: 1.0, active: 0.1, recover: 0.8, cooldown: 0,
+        summons: ['husk', 'husk', 'swarmling', 'swarmling'], maxMinions: 5 },
+      // P3 combo chain (each link has its own ≥0.7 s telegraph)
+      { id: 'combo_slam1', kind: 'melee', token: 'boss', comboOnly: true, range: [0, 7.5], aim: 0.25, telegraph: 0.8, active: 0.15, recover: 0.25, cooldown: 0,
+        shape: { type: 'circle', r: 3.2, offset: 3.2 }, damage: 22, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.45, combo: 'combo_slam2' },
+      { id: 'combo_slam2', kind: 'melee', token: 'boss', comboOnly: true, range: [0, 7.5], aim: 0.25, telegraph: 0.75, active: 0.15, recover: 0.25, cooldown: 0,
+        shape: { type: 'circle', r: 3.2, offset: 3.2 }, damage: 22, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.45, combo: 'combo_sweep' },
+      { id: 'combo_sweep', kind: 'melee', token: 'boss', comboOnly: true, range: [0, 8], aim: 0.2, telegraph: 0.8, active: 0.2, recover: 1.4, cooldown: 0,
+        shape: { type: 'sector', r: 6.4, angle: 220 * D, offset: -0.4 }, damage: 20, element: 'ember', poiseDamage: 25, knockback: 10, hitstop: 0.08, shake: 0.3, status: { id: 'burn', stacks: 1, duration: 3 } },
+    ],
+    // Learnable cycles. Entries that need range (slam/sweep/combo) are walked into for up to 2.5 s, else swapped for a wave.
+    patterns: [
+      ['slam', 'sweep', 'wave', 'slam', 'wave'],
+      ['slam', 'vents', 'sweep', 'summon', 'wave', 'vents'],
+      ['combo_slam1', 'wave5', 'vents', 'combo_slam1', 'sweep', 'wave5'],
+    ],
+    ring: { every: 9, telegraph: 1.2, active: 0.35, width: 3.2, damage: 12, element: 'ember', poiseDamage: 10, knockback: 7, hitstop: 0.05, status: { id: 'burn', stacks: 2, duration: 3 } },
+  },
+};
+ENEMY_DEFS.anvil_sovereign = BOSS_DEFS.anvil_sovereign; // registry lookups (spawn by type) — kept out of defsFor() via role 'boss'
+
+const BOSS_BRAIN = {
+  approach(e, dt, t) { e.bossThink(dt, t); },
+  reposition(e) { e.setState('approach'); },
+};
+
+export class AnvilSovereign extends Enemy {
+  constructor(sys, def, x, z, opts = {}) {
+    super(sys, def, x, z, { ...opts, kind: 'boss', initialCooldown: 0 });
+    this.brain = BOSS_BRAIN; this.phase = 1; this.patIdx = 0; this.chaseT = 0; this.enraged = false; this.ringT = 0;
+    this.arena = opts.arena || { x, z, r: def.arenaRadius }; this.minions = new Set(); this.punishMult = def.punishMult;
+    this.transitionT = 0; this.pendingPhases = [];
+    if (!sys.tokens.caps.boss) sys.tokens.caps.boss = { ...TOKEN_CAPS.boss };
+    sys.emit('boss:spawn', { boss: this, name: def.name });
+  }
+  get name() { return this.def.name; }
+  /** For UI: HP/phase/stagger bar. */
+  ui() { return { name: this.def.name, hp: this.hp, maxHp: this.maxHp, phase: this.phase, stagger: 1 - Math.max(0, this.poise) / this.maxPoise, staggered: this.state === 'stagger', enraged: this.enraged, transitioning: this.state === 'phase' }; }
+
+  think(dt) {
+    if (this.alive && this.phase >= 3 && this.state !== 'spawn') this.tickRing(dt);
+    if (this.alive && this.state === 'phase') {
+      this.stateT += dt; this.invulnerable = true; this.wish.speed = 0; this.wantFacing = null;
+      const tgt = this.sys.target(); if (tgt) this.faceToward(tgt.pos.x, tgt.pos.z);
+      if (this.stateT >= this.def.transitionTime) { this.invulnerable = false; this.setState('approach'); }
+      this.tickStatuses(dt); this.integrate(dt, false); return;
+    }
+    super.think(dt);
+  }
+  afterHit() { this.checkPhase(); }
+  checkPhase() {
+    if (!this.alive) return; const f = this.hp / this.maxHp; const th = this.def.phaseAt;
+    let target = 1; if (f <= th[0]) target = 2; if (f <= th[1]) target = 3;
+    if (target <= this.phase) return;
+    while (this.phase < target) { this.phase++; this.sys.emit('boss:phase', { boss: this, phase: this.phase }); }
+    this.patIdx = 0; this.cancelAttack();
+    if (this.phase >= 3) { this.enraged = true; this.ringT = 3; }
+    this.setState('phase'); this.invulnerable = true; this.poise = this.maxPoise;
+    this.sys.emit('camera:shake', { strength: 0.6, duration: 0.6 });
+    this.sys.emit('ui:toast', { text: this.phase >= 3 ? 'The Anvil Sovereign is enraged!' : 'The forge awakens…' });
+  }
+  speedMult() { return this.enraged ? 1.25 : 1; }
+
+  bossThink(dt, t) {
+    const pat = this.def.patterns[this.phase - 1]; const id = pat[this.patIdx % pat.length];
+    const a = this.def.attacks.find((x) => x.id === id);
+    const d = Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
+    this.faceToward(t.pos.x, t.pos.z);
+    if (this.gapT > 0) { this.gapT -= dt; if (d > 4) this.navTo(t.pos.x, t.pos.z, this.def.speed * this.speedMult() * 0.6, dt); return; }
+    let use = a;
+    if (d > a.range[1]) { // walk into range for a while, then substitute a ranged pattern
+      this.chaseT += dt; this.navTo(t.pos.x, t.pos.z, this.def.speed * this.speedMult(), dt);
+      if (this.chaseT < 2.5) return;
+      use = this.def.attacks.find((x) => x.id === (this.phase >= 3 ? 'wave5' : 'wave'));
+    }
+    if (use.kind === 'summon' && this.liveMinions() >= use.maxMinions) use = this.def.attacks.find((x) => x.id === 'vents');
+    if (this.facingDiff(t.pos.x, t.pos.z) > 0.9 && use.kind === 'melee') return; // turn first
+    if (this.sys.tokens.request('boss', this)) { this.chaseT = 0; this.patIdx++; this.startAttack(use); }
+  }
+  liveMinions() { let n = 0; for (const m of this.minions) if (m.alive) n++; else this.minions.delete(m); return n; }
+
+  startAttack(a) {
+    // enrage: shorter recovery only (telegraphs never shrink)
+    super.startAttack(a);
+  }
+  runAttack(dt, tgt) {
+    const A = this.atk; super.runAttack(dt, tgt);
+    if (A && !this.atk) this.gapT = this.enraged ? 0.35 : 0.7; // breathing room between patterns
+  }
+  lockAttack(a, A) {
+    const tele = Math.max(a.telegraph, 0.7); A.tele = tele;
+    if (a.kind === 'vents') {
+      const t = this.sys.target(); const col = this.sys.col; const rng = this.sys.rng; const n = a.count + (this.phase >= 3 ? 2 : 0);
+      const pts = [];
+      if (t) pts.push([t.pos.x, t.pos.z]);
+      for (let k = 0; k < 30 && pts.length < n; k++) {
+        const ang = rng.next() * Math.PI * 2, rr = 2.6 + rng.next() * 3.4; const bx = t ? t.pos.x : this.pos.x, bz = t ? t.pos.z : this.pos.z;
+        const x = bx + Math.sin(ang) * rr, z = bz + Math.cos(ang) * rr;
+        if (col && col.overlaps(x, z, 0.3)) continue; if (pts.some(([px, pz]) => Math.hypot(px - x, pz - z) < a.r * 1.6)) continue; pts.push([x, z]);
+      }
+      for (const [x, z] of pts) this.sys.hazard(this, makeShape('circle', x, z, { r: a.r }), tele, a.active, this.makeHit(a), 'vent', COLORS.hazard);
+      return;
+    }
+    if (a.kind === 'summon') {
+      const t = this.sys.target(); const rng = this.sys.rng; const col = this.sys.col; let placed = 0;
+      for (let k = 0; k < 40 && placed < a.summons.length; k++) {
+        const ang = rng.next() * Math.PI * 2, rr = 2.5 + rng.next() * 3; const x = this.pos.x + Math.sin(ang) * rr, z = this.pos.z + Math.cos(ang) * rr;
+        const type = a.summons[placed]; const r = ENEMY_DEFS[type].radius;
+        if (col && col.overlaps(x, z, r + 0.1)) continue; if (t && Math.hypot(t.pos.x - x, t.pos.z - z) < 4) continue;
+        this.sys.queueSpawn(type, x, z, tele, { aggro: true, onSpawn: (m) => this.minions.add(m), summoned: true }); placed++;
+      }
+      this.sys.emit('boss:summon', { boss: this, count: placed });
+      return;
+    }
+    super.lockAttack(a, A);
+  }
+  activateAttack(a, A) {
+    if (a.kind === 'vents' || a.kind === 'summon') { A.teleIds.length = 0; return; }
+    super.activateAttack(a, A);
+    if (a.shake) this.sys.emit('camera:shake', { strength: a.shake, duration: 0.35 });
+  }
+  /** P3 arena ring: annulus hazard hugging the arena edge — pushes the fight inward. */
+  tickRing(dt) {
+    if (this.state === 'phase') return; this.ringT -= dt; if (this.ringT > 0) return;
+    const R = this.def.ring; this.ringT = R.every;
+    const ar = this.arena; this.sys.hazard(this, makeShape('ring', ar.x, ar.z, { r: ar.r + 2, inner: ar.r - R.width }), R.telegraph, R.active, this.makeHit({ ...R, id: 'ring' }), 'ring', COLORS.hazard);
+    this.sys.emit('boss:ring', { boss: this });
+  }
+  die(hit, cause) {
+    if (this._dead) return;
+    super.die(hit, cause);
+    for (const m of this.minions) if (m.alive) m.die(null, 'master'); // the forge goes cold
+    this.sys.hazards.length = 0;
+    this.sys.emit('boss:defeated', { boss: this });
+  }
+}
+
+export function createBoss(sys, type, x, z, opts = {}) {
+  const def = BOSS_DEFS[type]; if (!def) throw new Error('Unknown boss ' + type);
+  return new AnvilSovereign(sys, def, x, z, opts);
+}
+registerBossFactory(createBoss);

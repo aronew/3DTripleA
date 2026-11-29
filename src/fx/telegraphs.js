@@ -44,8 +44,8 @@ void main(){
   float edge = exp(-pow((f - uProg) * fillMax / 0.07, 2.0)) * step(0.02, uProg) * (1.0 - step(0.999, uProg));
   vec3 col = mix(uColA, uColB, uProg);
   // base (unfilled) region: faint so the shape reads from frame one
-  float base = 0.16 + 0.05 * sin(uTime * 9.0);
-  float aFill = mix(base, 0.42 + 0.18 * f, filled);
+  float base = 0.11 + 0.04 * sin(uTime * 9.0);
+  float aFill = mix(base, 0.32 + 0.2 * f, filled);
   vec3 c = mix(uColA * 0.9, col, filled);
   if (uHC > 0.5) { // diagonal hatching inside, animated
     float h = step(0.5, fract((p.x + p.y) * 2.2 - uTime * 0.6));
@@ -57,7 +57,7 @@ void main(){
   rgb = mix(rgb, uColB * 3.5 + vec3(0.3, 0.15, 0.05), clamp(edge, 0.0, 1.0) * inside);
   a = max(a, edge * inside * 0.95);
   // outline
-  vec3 oc = uHC > 0.5 ? vec3(2.2) : mix(uColA, uColB, 0.55) * 2.6;
+  vec3 oc = uHC > 0.5 ? vec3(1.35) : mix(uColA, uColB, 0.55) * 2.6;
   rgb = mix(rgb, oc, outline); a = max(a, outline * 0.95);
   rgb = mix(rgb, vec3(0.0), border); a = max(a, border * 0.75);
   // release flash at the end of the windup

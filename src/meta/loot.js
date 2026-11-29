@@ -102,7 +102,8 @@ export function tierForEntity(e) {
   const t = e.tier || e.def?.tier || e.rank;
   if (t && DROP_TABLES[t]) return t;
   if (e.elite || e.def?.elite) return 'elite';
-  if (e.swarm || e.def?.swarm || (e.maxHp && e.maxHp <= 20)) return 'fodder';
+  if (e.swarm || e.def?.swarm || e.def?.role === 'swarm' || (e.maxHp && e.maxHp <= 20)) return 'fodder';
+  if (e.def?.weight === 'heavy' && e.def?.cost >= 5) return 'elite'; // e.g. Slag Brute
   return 'standard';
 }
 

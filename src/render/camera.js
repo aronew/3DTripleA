@@ -1,0 +1,170 @@
+// CameraRig — elevated 3/4 combat camera. Owner: A.
+// • critically-damped follow (per-axis spring, ω configurable) with look-ahead toward aim/move direction
+// • restrained trauma shake (trauma², smooth noise) scaled by settings.screenShake; directional kicks
+// • boss framing: keeps player + a target in frame by shifting focus and pulling back
+// • occluder fading: meshes flagged userData.occluder=true between camera and player/enemies fade out
+// Uses REAL time (keeps moving during hit-stop) so impacts read as a freeze of the world, not of the camera.
+import * as THREE from 'three';
+
+const DEG = Math.PI / 180;
+
+/** Critically damped spring step (value, velocity) toward target. Returns new value; writes velocity to state. */
+function springStep(x, v, target, omega, dt, st, key) {
+  const f = 1 + 2 * dt * omega, oo = omega * omega, hoo = dt * oo, hhoo = dt * hoo;
+  const detInv = 1 / (f + hhoo);
+  const nx = (f * x + dt * v + hhoo * target) * detInv;
+  st[key] = (v + hoo * (target - x)) * detInv;
+  return nx;
+}
+// cheap smooth 1D noise
+function noise1(t) { return Math.sin(t * 1.0) * 0.5 + Math.sin(t * 2.31 + 1.7) * 0.3 + Math.sin(t * 4.13 + 4.2) * 0.2; }
+
+export class CameraRig {
+  /** @param {{settings?:any, events?:any, fov?:number, pitch?:number, distance?:number, yaw?:number}} o */
+  constructor(o = {}) {
+    this.settings = o.settings || null;
+    this.fov = o.fov ?? 36; this.pitch = (o.pitch ?? 55) * DEG; this.distance = o.distance ?? 20; this.yaw = o.yaw ?? 0;
+    this.camera = new THREE.PerspectiveCamera(this.fov, 16 / 9, 0.5, 160);
+    this.focus = new THREE.Vector3(); this.goal = new THREE.Vector3(); this._vel = { x: 0, y: 0, z: 0, d: 0 };
+    this.curDistance = this.distance; this.omega = o.omega ?? 7.5; // ~0.25 s settle
+    this.lookAhead = o.lookAhead ?? 1.6; this.target = null; this.frameTarget = null; this.bounds = null;
+    this.trauma = 0; this.traumaDecay = 1.6; this.maxShakeOffset = 0.35; this.maxShakeRoll = 1.2 * DEG; this._t = 0;
+    this.kick = new THREE.Vector3(); this.kickVel = new THREE.Vector3();
+    this.occluders = []; this._ray = new THREE.Ray(); this._box = new THREE.Box3(); this._tmp = new THREE.Vector3(); this._tmp2 = new THREE.Vector3();
+    this._raycaster = new THREE.Raycaster(); this._ndc = new THREE.Vector2(); this._plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this._lookAt = new THREE.Vector3(); this._hitTmp = new THREE.Vector3(); this.focusTargets = [];
+    this.events = o.events || null; this._unsub = [];
+    if (this.events) {
+      this._unsub.push(this.events.on('camera:shake', (p) => this.addTrauma(p?.strength ?? 0.3)));
+      this._unsub.push(this.events.on('camera:kick', (p) => p?.dir && this.addKick(p.dir.x, p.dir.z, p.strength ?? 0.2)));
+    }
+  }
+  /** Follow target: any object with pos:{x,z} and optional aimDir / vel. */
+  follow(target, snap = true) { this.target = target; if (snap && target) { this._goal(target); this.focus.copy(this.goal); this._vel.x = this._vel.y = this._vel.z = 0; this._apply(0); } }
+  /** Boss framing: keep `target` in frame together with the player (null to disable). */
+  setFraming(target) { this.frameTarget = target || null; }
+  /** Clamp focus to an XZ rectangle {minX,maxX,minZ,maxZ} (optional). */
+  setBounds(b) { this.bounds = b; }
+  addTrauma(a) { const s = this.settings?.get?.('screenShake') ?? 1; const rm = this.settings?.get?.('reducedMotion') ? 0.4 : 1; this.trauma = Math.min(1, this.trauma + a * s * rm); }
+  /** Directional positional kick (m) in world XZ, springs back. */
+  addKick(dx, dz, strength) {
+    const s = (this.settings?.get?.('screenShake') ?? 1) * (this.settings?.get?.('reducedMotion') ? 0.4 : 1);
+    this.kickVel.x += dx * strength * 9 * s; this.kickVel.z += dz * strength * 9 * s;
+  }
+  /** Meshes/objects with userData.occluder=true (or any objects) that may fade when blocking characters. */
+  setOccluders(list) {
+    this.restoreOccluders();
+    this.occluders = [];
+    for (const o of list || []) {
+      o.updateWorldMatrix?.(true, true);
+      const box = new THREE.Box3().setFromObject(o);
+      const mats = [];
+      o.traverse((m) => { if (m.isMesh && m.material) for (const mat of (Array.isArray(m.material) ? m.material : [m.material])) mats.push({ mesh: m, mat }); });
+      this.occluders.push({ obj: o, box, mats, alpha: 1, want: 1, cloned: false });
+    }
+  }
+  restoreOccluders() {
+    for (const oc of this.occluders) if (oc.cloned) {
+      this._restore(oc); oc.alpha = 1;
+    }
+  }
+  /** Mouse NDC → point on ground plane y=0 (returns `out` or null). */
+  screenToGround(ndcX, ndcY, out = new THREE.Vector3()) {
+    this._ndc.set(ndcX, ndcY); this._raycaster.setFromCamera(this._ndc, this.camera);
+    return this._raycaster.ray.intersectPlane(this._plane, out);
+  }
+  _goal(t) {
+    const g = this.goal; g.set(t.pos.x, 0, t.pos.z);
+    // look-ahead toward aim (if explicitly aiming) blended with movement
+    const ad = t.aimDir, v = t.moveVel || t.vel;
+    let lx = 0, lz = 0;
+    if (ad && (t.aimSource === 'mouse' || t.aimSource === 'stick' || t.aimSource === 'virtual')) { lx += ad.x * 0.6; lz += ad.z * 0.6; }
+    if (v) { const sp = Math.hypot(v.x, v.z); if (sp > 0.1) { const k = Math.min(1, sp / 7) * 0.7; lx += (v.x / sp) * k; lz += (v.z / sp) * k; } }
+    g.x += lx * this.lookAhead; g.z += lz * this.lookAhead;
+    let dist = this.distance;
+    const ft = this.frameTarget;
+    if (ft && ft.alive !== false) {
+      const dx = ft.pos.x - t.pos.x, dz = ft.pos.z - t.pos.z, sep = Math.hypot(dx, dz);
+      const w = Math.min(0.45, sep / 30 + 0.2);
+      g.x = g.x + dx * w; g.z = g.z + dz * w;
+      dist = this.distance + Math.max(0, sep - 6) * 0.65; dist = Math.min(dist, this.distance * 1.45);
+    }
+    if (this.bounds) { const b = this.bounds; g.x = Math.max(b.minX, Math.min(b.maxX, g.x)); g.z = Math.max(b.minZ, Math.min(b.maxZ, g.z)); }
+    this._goalDist = dist;
+    return g;
+  }
+  /** Per rendered frame (real dt). `chars` = list of entities to keep un-occluded (player first). */
+  update(realDt, chars = null) {
+    const dt = Math.min(0.05, realDt); this._t += dt;
+    if (this.target) {
+      this._goal(this.target);
+      const st = this._vel;
+      this.focus.x = springStep(this.focus.x, st.x, this.goal.x, this.omega, dt, st, 'x');
+      this.focus.z = springStep(this.focus.z, st.z, this.goal.z, this.omega, dt, st, 'z');
+      this.curDistance = springStep(this.curDistance, st.d, this._goalDist ?? this.distance, this.omega * 0.5, dt, st, 'd');
+    }
+    // kick spring (critically damped, ω=22)
+    const kw = 22;
+    for (const k of ['x', 'z']) { const a = -kw * kw * this.kick[k] - 2 * kw * this.kickVel[k]; this.kickVel[k] += a * dt; this.kick[k] += this.kickVel[k] * dt; }
+    this.trauma = Math.max(0, this.trauma - this.traumaDecay * dt);
+    this._apply(dt);
+    if (chars && this.occluders.length) this._updateOccluders(dt, chars);
+  }
+  _apply() {
+    const c = this.camera, d = this.curDistance, p = this.pitch, y = this.yaw;
+    const h = Math.sin(p) * d, back = Math.cos(p) * d;
+    const fx = this.focus.x + this.kick.x, fz = this.focus.z + this.kick.z;
+    c.position.set(fx + Math.sin(y) * back, h, fz + Math.cos(y) * back);
+    this._lookAt.set(fx, 0.9, fz);
+    const sh = this.trauma * this.trauma;
+    if (sh > 1e-4) {
+      const t = this._t * 28, m = this.maxShakeOffset * sh;
+      c.position.x += noise1(t) * m; c.position.y += noise1(t + 31.7) * m * 0.6; c.position.z += noise1(t + 77.1) * m * 0.5;
+    }
+    c.lookAt(this._lookAt);
+    if (sh > 1e-4) c.rotateZ(noise1(this._t * 24 + 13.3) * this.maxShakeRoll * sh);
+    if (Math.abs(c.fov - this.fov) > 1e-3) { c.fov = this.fov; c.updateProjectionMatrix(); }
+  }
+  _updateOccluders(dt, chars) {
+    const cam = this.camera.position;
+    for (const oc of this.occluders) oc.want = 1;
+    for (let i = 0; i < chars.length && i < 12; i++) {
+      const e = chars[i]; if (!e || e.alive === false) continue;
+      const tgt = this._tmp.set(e.pos.x, 1.0, e.pos.z);
+      const dir = this._tmp2.subVectors(tgt, cam); const len = dir.length(); dir.divideScalar(len);
+      this._ray.set(cam, dir);
+      for (const oc of this.occluders) {
+        if (oc.want < 1 && i > 0) continue;
+        const hitP = this._ray.intersectBox(oc.box, this._hitTmp);
+        if (hitP && hitP.distanceTo(cam) < len - 0.6) oc.want = i === 0 ? 0.22 : Math.min(oc.want, 0.4);
+      }
+    }
+    const k = Math.min(1, dt * 10);
+    for (const oc of this.occluders) {
+      const prev = oc.alpha; oc.alpha += (oc.want - oc.alpha) * k; if (Math.abs(oc.alpha - oc.want) < 0.01) oc.alpha = oc.want;
+      if (oc.alpha < 0.999 && !oc.cloned) this._cloneMats(oc);
+      if (oc.cloned) {
+        for (const e of oc.mats) { e.mat.opacity = oc.alpha * (e.baseOpacity ?? 1); e.mat.depthWrite = oc.alpha > 0.95; }
+        if (oc.alpha >= 0.999 && prev < 0.999) this._restore(oc);
+      }
+    }
+  }
+  _cloneMats(oc) {
+    // clone per occluder so shared environment materials are never mutated
+    for (const e of oc.mats) {
+      const m = e.mat.clone(); m.transparent = true; e.baseOpacity = e.mat.opacity ?? 1;
+      e.orig = e.mat; if (e.mesh.userData._occOrig === undefined) e.mesh.userData._occOrig = e.mesh.material;
+      if (Array.isArray(e.mesh.material)) { const arr = e.mesh.material.slice(); arr[arr.indexOf(e.mat)] = m; e.mesh.material = arr; } else e.mesh.material = m;
+      e.mat = m;
+    }
+    oc.cloned = true;
+  }
+  _restore(oc) {
+    for (const e of oc.mats) if (e.orig) {
+      if (e.mesh.userData._occOrig !== undefined) { e.mesh.material = e.mesh.userData._occOrig; delete e.mesh.userData._occOrig; }
+      e.mat.dispose(); e.mat = e.orig; e.orig = null;
+    }
+    oc.cloned = false;
+  }
+  dispose() { this.restoreOccluders(); this._unsub.forEach((f) => f()); this._unsub.length = 0; }
+}

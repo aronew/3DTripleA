@@ -9,9 +9,9 @@ const D = Math.PI / 180;
 
 export const PROJECTILE_DEFS = {
   // Slow, fat, glowing — readable at a glance. speed m/s, radius m, life s.
-  ember_orb: { id: 'ember_orb', speed: 6.5, radius: 0.38, life: 2.4, damage: 10, element: 'ember', poiseDamage: 6, knockback: 3, hitstop: 0.04, status: { id: 'burn', stacks: 1, duration: 3 }, color: 0xff7a1a, hitWalls: true, pierce: false },
-  ember_orb_small: { id: 'ember_orb_small', speed: 7.0, radius: 0.3, life: 1.9, damage: 7, element: 'ember', poiseDamage: 4, knockback: 2, hitstop: 0.03, status: { id: 'burn', stacks: 1, duration: 2 }, color: 0xff9a3c, hitWalls: true, pierce: false },
-  ember_wave: { id: 'ember_wave', speed: 11, radius: 0.75, life: 1.6, damage: 15, element: 'ember', poiseDamage: 12, knockback: 6, hitstop: 0.06, status: { id: 'burn', stacks: 2, duration: 3 }, color: 0xff5a1a, hitWalls: true, pierce: true },
+  ember_orb: { id: 'ember_orb', speed: 6.5, radius: 0.38, life: 2.4, damage: 10, element: 'ember', poiseDamage: 6, knockback: 3, hitstop: 0.04, status: { id: 'burn', stacks: 1, duration: 3 }, color: 0xff7a1a, hitWalls: true, pierce: false, visual: 'ember_orb' },
+  ember_orb_small: { id: 'ember_orb_small', speed: 7.0, radius: 0.3, life: 1.9, damage: 7, element: 'ember', poiseDamage: 4, knockback: 2, hitstop: 0.03, status: { id: 'burn', stacks: 1, duration: 2 }, color: 0xff9a3c, hitWalls: true, pierce: false, visual: { color: '#ff7a1a', core: '#ffe0b0', size: 0.32, trail: 0.16, intensity: 3.0, particle: [1, 0.45, 0.1] } },
+  ember_wave: { id: 'ember_wave', speed: 11, radius: 0.75, life: 1.6, damage: 15, element: 'ember', poiseDamage: 12, knockback: 6, hitstop: 0.06, status: { id: 'burn', stacks: 2, duration: 3 }, color: 0xff5a1a, hitWalls: true, pierce: true, visual: { color: '#ff4a14', core: '#ffc890', size: 0.85, trail: 0.5, intensity: 3.4, particle: [1, 0.3, 0.05] } },
 };
 
 /** @type {Record<string, any>} */
@@ -79,7 +79,7 @@ export const ENEMY_DEFS = {
 export function registerEnemyDef(def) { if (!def?.type) throw new Error('enemy def needs type'); ENEMY_DEFS[def.type] = def; return def; }
 
 /** Defs usable on a planet at a depth. */
-export function defsFor(planet = 1, depth = 0) { return Object.values(ENEMY_DEFS).filter((d) => (d.planet || [1]).includes(planet) && (d.minDepth || 0) <= depth); }
+export function defsFor(planet = 1, depth = 0) { return Object.values(ENEMY_DEFS).filter((d) => d.role !== 'boss' && (d.planet || [1]).includes(planet) && (d.minDepth || 0) <= depth); }
 
 /** Depth/intensity scaling (applied on spawn). */
 export function scaling(depth = 0, intensity = 0) {
