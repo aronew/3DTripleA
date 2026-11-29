@@ -22,3 +22,7 @@ a derelict station whose rekindled systems grow back to life with every victory.
 upgrade at the Forge, buy at the Quartermaster, assign boons, take quests → depart again.
 
 **Tone.** Melancholic grandeur, stoic hunter, dry-witted station crew. Original — no assets, names or characters from other games.
+
+**Combat model (decided 2026-11-29): hybrid, equal weight.** Twin-stick controls (move: WASD/left stick; aim: mouse/right
+stick). The primary weapon slot holds either a gun (rifle, scatter cannon, beam projector…) or a melee weapon (glaive,
+hammer…), each with equal depth, builds and loot; a sidearm/secondary covers the other range band.
