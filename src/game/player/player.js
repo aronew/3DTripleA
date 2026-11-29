@@ -78,8 +78,8 @@ export class Player {
     // movement (screen → world: x→+X, y→−Z, rotated by camera yaw)
     const mv = this.input.moveVector(); const yaw = world.cameraRig?.yaw || 0;
     const cx = Math.cos(yaw), sx = Math.sin(yaw);
-    this.moveIn.x = mv.x * cx - mv.y * sx * 0; this.moveIn.z = -mv.y * cx + mv.x * sx;
-    if (yaw === 0) { this.moveIn.x = mv.x; this.moveIn.z = -mv.y; }
+    // rotate (x, -y) by camera yaw about +Y
+    this.moveIn.x = mv.x * cx - mv.y * sx; this.moveIn.z = -mv.y * cx - mv.x * sx;
     this._computeAim(world);
   }
   _computeAim(world) {
@@ -244,7 +244,7 @@ export class Player {
         dash: dashOk,
         heavy: recover && !isRanged || (isRanged && f >= (c.chain ?? 99)),
         special: recover,
-        light: chainOk || (isRanged && f >= (c.chain ?? 99)) || (def.kind !== 'light' && recover && !isRanged && false),
+        light: chainOk || (isRanged && f >= (c.chain ?? 99)),
         chainTo: chainOk ? this.weapon.attacks[def.next] : null,
         ranged: (isRanged && f >= (c.chain ?? 99)) || (!isRanged && recover),
         heal: false, swap: false,

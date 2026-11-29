@@ -332,7 +332,7 @@ export default function install(ctx) {
         window.__game.meta = {
           meta, profile: () => meta.profile, stats: () => meta.playerStats(),
           give: (k = 'shards', n = 100) => { meta.wallet[k] = (meta.wallet[k] || 0) + n; meta.changed('debug'); },
-          grantItem: (rarity = 'rare', slot = null) => { const it = loot.generateItem(meta.rng(`dbg${Math.random()}`), { level: loot.itemLevelFor(meta.run?.planet || 1, meta.run?.depth || 0), rarity, slot, unlocked: meta.profile.unlocks.weapons }); meta.pickupItem(it); return it; },
+          grantItem: (rarity = 'rare', slot = null) => { const it = loot.generateItem(meta.rng(`dbg${meta.profile.hub.forgeOps++}`), { level: loot.itemLevelFor(meta.run?.planet || 1, meta.run?.depth || 0), rarity, slot, unlocked: meta.profile.unlocks.weapons }); meta.pickupItem(it); return it; },
           kill: (tier = 'standard') => meta.onEnemyKilled({ kind: tier === 'boss' ? 'boss' : 'enemy', team: 'enemy', tier }),
           newGame: () => meta.newGame(), save: () => meta.saveNow(),
         };

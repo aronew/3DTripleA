@@ -33,7 +33,7 @@ void main(){
     vec2 d = vv.xy; float sp = length(d);
     vec2 dir = sp > 1e-4 ? d / sp : vec2(0.0, 1.0);
     vec2 perp = vec2(-dir.y, dir.x);
-    float len = size + sp * iPar.z; float wid = size * (kind == 5 ? 0.55 : 0.22);
+    float len = size + sp * iPar.z; float wid = size * (kind == 5 ? 0.55 : 0.3);
     off = dir * corner.y * len + perp * corner.x * wid;
     // shift so the head leads (tail trails behind)
     off -= dir * len * 0.5;
