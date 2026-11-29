@@ -207,7 +207,7 @@ export class MetaView {
     for (const n of s.kept || []) kept.push({ label: typeof n === 'string' ? n : n.label, value: died ? 'Reliquary' : 'Recovered' });
     kept.push({ label: 'Quest & codex progress', value: 'Kept' });
     if (died) {
-      if (s.scripLost != null) lost.push({ label: 'Run Scrip', value: `−${s.scripLost}` });
+      if (s.scripLost) lost.push({ label: 'Run Scrip', value: `−${s.scripLost}` });
       for (const [k, v] of Object.entries(s.materialsLost || {})) if (v) lost.push({ label: MAT_LABEL[k] || k, value: `−${v}` });
       for (const n of s.lost || []) lost.push({ label: typeof n === 'string' ? n : n.label, value: 'Lost' });
     }

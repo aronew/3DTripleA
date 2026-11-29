@@ -43,6 +43,7 @@ export class UIManager {
     this.gameMenus = true; // pause/inventory/map hotkeys allowed
     this.hudLayer = h('div', { class: 'ui-layer' }); this.screenLayer = h('div', { class: 'ui-layer' }); this.overLayer = h('div', { class: 'ui-layer' });
     this.fadeEl = h('div', { class: 'fade' });
+    this.hudLayer.style.zIndex = '1'; this.screenLayer.style.zIndex = '20'; this.overLayer.style.zIndex = '30'; this.fadeEl.style.zIndex = '40';
     this.root.append(this.hudLayer, this.screenLayer, this.overLayer, this.fadeEl);
     this.toastsEl = h('div', { class: 'toasts' }); this.overLayer.append(this.toastsEl);
     this.promptEl = h('div', { class: 'prompt plate hidden' }); this.overLayer.append(this.promptEl); this.promptKey = null;
@@ -73,7 +74,7 @@ export class UIManager {
     ev.on('ui:boonChoice', (p) => this.open('boon', p));
     ev.on('ui:runEnd', (p) => this.showRunEnd(p));
     ev.on('ui:open', (p) => this.open(p?.name || p, p));
-    ev.on('scene:leaving', () => { this.closeAll(); this.clearPrompt(); this.hud.reset(); });
+    ev.on('scene:leaving', () => { this._sceneGen = (this._sceneGen || 0) + 1; this.closeAll(); this.clearPrompt(); this.hud.reset(); });
     ev.on('scene:entered', ({ name, params }) => {
       if (name === 'dungeon') { this.runPlanet = params?.planet || this.meta.run()?.planet || 'kharon'; this.runStart = performance.now(); }
       this.setMode(name === 'title' ? 'title' : name === 'hub' ? 'hub' : name === 'lab' || name === 'dungeon' ? 'combat' : 'none');
@@ -153,6 +154,7 @@ export class UIManager {
     if (wantPause && !this._pausedByUi) { this._pausedByUi = true; this.ctx.engine.paused = true; }
     else if (!wantPause && this._pausedByUi) { this._pausedByUi = false; this.ctx.engine.paused = false; }
     this.hud.setHidden(this.stack.some((s) => s.hideHud) || this.mode === 'title' || this.mode === 'none');
+    const hidePrompt = this.stack.length > 0; if (hidePrompt !== this._promptHidden) { this._promptHidden = hidePrompt; this.promptEl.style.visibility = hidePrompt ? 'hidden' : ''; }
     this.hud.update(dt);
     if (this.ctx.settings.get('showFps')) { this._fpsT -= dt; if (this._fpsT <= 0) { this._fpsT = 0.25; const st = this.ctx.engine.stats; setText(this.fpsEl, `${st.fps.toFixed(0)} FPS · ${st.frameMs.toFixed(1)} ms`); } }
   }
@@ -163,10 +165,12 @@ export class UIManager {
   async open(name, opts = {}) {
     if (!SCREENS[name]) { console.warn('[ui] unknown screen', name); return null; }
     if (this.isOpen(name) && name !== 'confirm') return this.stack.find((s) => s.name === name);
-    this.loadingScreen = name;
+    this.loadingScreen = name; const gen = this._sceneGen = this._sceneGen || 0; const sceneAt = this.ctx.scenes.currentName;
     try {
       const mod = await SCREENS[name]();
       await this.meta.ready;
+      // Scene changed while loading (e.g. title menu still importing when a scene switch happened) → drop it.
+      if (!opts.global && (this._sceneGen || 0) !== gen && sceneAt !== this.ctx.scenes.currentName) return null;
       const Cls = mod.default; const s = new Cls(this, opts); s.name = name;
       this.stack.push(s); s.mount(this.screenLayer);
       this.sound('open');

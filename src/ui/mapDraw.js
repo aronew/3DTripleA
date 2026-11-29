@@ -14,7 +14,7 @@ function tileLayer(ms) {
   if (cache.key === key) return cache.canvas;
   const cv = cache.canvas || document.createElement('canvas'); cv.width = ms.width; cv.height = ms.height; const g = cv.getContext('2d');
   const img = g.createImageData(ms.width, ms.height); const d = img.data;
-  const RGBA = [null, [58, 62, 72, 245], [150, 120, 84, 235], [0, 0, 0, 230], [255, 110, 40, 150], [63, 227, 255, 210]];
+  const RGBA = [null, [92, 98, 112, 235], [112, 94, 72, 240], [0, 0, 0, 230], [255, 110, 40, 170], [63, 227, 255, 220]];
   for (let i = 0; i < ms.width * ms.height; i++) { const c = MS.mapCellClass(ms, i); const col = RGBA[c]; if (!col) continue; d[i * 4] = col[0]; d[i * 4 + 1] = col[1]; d[i * 4 + 2] = col[2]; d[i * 4 + 3] = col[3]; }
   g.putImageData(img, 0, 0); cache.key = key; cache.canvas = cv; return cv;
 }
@@ -43,7 +43,7 @@ export function drawMap(canvas, ms, opts = {}) {
   const pl = ms.player;
   if (!isFinite(minX)) { if (!pl) return; minX = pl.x - 10; maxX = pl.x + 10; minZ = pl.z - 10; maxZ = pl.z + 10; }
   let scale, ox, oz;
-  if (opts.mini && pl) { scale = cw / 70; ox = cw / 2 - pl.x * scale; oz = ch / 2 - pl.z * scale; }
+  if (opts.mini && pl) { scale = cw / 46; ox = cw / 2 - pl.x * scale; oz = ch / 2 - pl.z * scale; }
   else { const pad = 24; scale = Math.min((cw - pad * 2) / Math.max(1, maxX - minX), (ch - pad * 2) / Math.max(1, maxZ - minZ)); ox = (cw - (maxX - minX) * scale) / 2 - minX * scale; oz = (ch - (maxZ - minZ) * scale) / 2 - minZ * scale; }
   const X = (x) => ox + x * scale, Z = (z) => oz + z * scale;
   const tl = tileLayer(ms);
