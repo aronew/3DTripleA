@@ -69,6 +69,7 @@ export class UIManager {
     ev.on('ui:toast', (p) => this.toast(typeof p === 'string' ? p : p?.text, p));
     ev.on('ui:prompt', (p) => (p && (p.text || p.key) && !p.clear ? this.prompt(p.text, p.key) : this.clearPrompt()));
     ev.on('ui:prompt:clear', () => this.clearPrompt());
+    ev.on('interact:prompt', (p) => (p && p.text ? this.prompt(p.text, p.key || 'interact') : this.clearPrompt()));
     ev.on('ui:boonChoice', (p) => this.open('boon', p));
     ev.on('ui:runEnd', (p) => this.showRunEnd(p));
     ev.on('ui:open', (p) => this.open(p?.name || p, p));
@@ -78,23 +79,12 @@ export class UIManager {
       this.setMode(name === 'title' ? 'title' : name === 'hub' ? 'hub' : name === 'lab' || name === 'dungeon' ? 'combat' : 'none');
       this._runEndShown = false;
     });
-    ev.on('player:death', () => {
-      // Fallback: if the dungeon scene doesn't raise ui:runEnd itself, show the death screen after a beat.
-      if (this.ctx.scenes.currentName !== 'dungeon') return;
-      clearTimeout(this._deathTimer);
-      this._deathTimer = setTimeout(() => { if (!this._runEndShown && this.ctx.scenes.currentName === 'dungeon') this.showRunEnd({ outcome: 'death' }); }, 2600);
-    });
     // F (meta) events.
     ev.on('boon:offer', (p) => setTimeout(() => { if (!this.isOpen('boon') && this.meta.m?.pendingBoonOffer) this.open('boon', { options: p?.choices || [] }); }, 0));
     this.dialogue = {};
     ev.on('npc:dialogue', (d) => { if (d?.npc) this.dialogue[d.npc] = d; });
     ev.on('quest:complete', (q) => { this.hud.banner(q?.quest?.title || 'Contract complete', 'Contract complete'); if (q?.line) setTimeout(() => this.toast(q.line, { title: (q.rewards || []).join(' · ') }), 600); this.sound('quest'); });
-    ev.on('run:end', (summary) => {
-      this.lastRunSummary = summary;
-      if (this.ctx.scenes.currentName !== 'dungeon' || this._runEndShown) return;
-      clearTimeout(this._deathTimer);
-      this._deathTimer = setTimeout(() => { if (!this._runEndShown && this.ctx.scenes.currentName === 'dungeon') this.showRunEnd({ outcome: summary?.died ? 'death' : 'victory', summary }); }, summary?.died ? 2600 : 900);
-    });
+    ev.on('run:end', (summary) => { this.lastRunSummary = summary; });
     ev.on('scene:entered', () => { if (window.__game && !window.__game.ui) window.__game.ui = { ui: this, open: (n, o) => this.open(n, o), close: () => this.close(), toast: (t) => this.toast(t), boon: () => this.meta.m?.offerBoons?.({}), runEnd: (o) => this.showRunEnd(o || { outcome: 'death', preview: true }), loot: (it) => this.hud.loot(it) }; });
     window.addEventListener('keydown', (e) => this._onKey(e), true);
     window.addEventListener('mousedown', (e) => { if (this.captureNext && e.button <= 4) { e.preventDefault(); e.stopPropagation(); this._capture('Mouse' + e.button); } }, true);

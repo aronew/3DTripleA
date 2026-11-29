@@ -25,7 +25,7 @@ export class HubScene {
   }
 
   async enter(params = {}) {
-    const ctx = this.ctx; this.params = params; const rng = new RNG('last-ember'); this.rng = rng;
+    const ctx = this.ctx; if (params.result && !params.from) params = { ...params, from: 'run', outcome: params.result.outcome }; this.params = params; const rng = new RNG('last-ember'); this.rng = rng;
     const [themes, kit, geo, lighting, atmo, landmarks, mats, hunter, weapons, worldMod, playerMod, camMod] = await Promise.all(
       ['../art/env/themes.js', '../art/env/kit.js', '../art/env/geo.js', '../art/env/lighting.js', '../art/env/atmosphere.js', '../art/env/landmarks.js', '../art/materials/index.js', '../art/characters/hunter.js', '../art/characters/weapons.js', '../game/world.js', '../game/player/player.js', '../render/camera.js'].map(load));
     this.mats = mats; this.kit = kit;
@@ -76,7 +76,7 @@ export class HubScene {
     this._applyStage(false);
     const ui = ctx.ui;
     if (ui) {
-      if (params.from === 'run') { if (params.shown) { meta?.autosave(); ui.toast('Progress saved', { title: 'Welcome back, Warden' }); } else setTimeout(() => ui.open('runEnd', { preview: true, summary: meta?.m?.lastRunSummary, outcome: meta?.m?.lastRunSummary?.died === false ? 'victory' : 'death' }), 300); }
+      if (params.from === 'run') { if (params.shown) { meta?.autosave(); ui.toast('Progress saved', { title: 'Welcome back, Warden' }); } else setTimeout(() => ui.open('runEnd', { preview: true, summary: meta?.m?.lastRunSummary, outcome: params.outcome || (meta?.m?.lastRunSummary?.died === false ? 'victory' : 'death'), planet: params.result?.planet, depth: params.result?.depth, bossKilled: !!params.result?.bossDefeated, rooms: params.result?.roomsCleared }), 300); }
       else if (params.from === 'new') setTimeout(() => ui.toast('The station is cold. Find Mox by the cargo racks — then the Astrolabe.', { title: 'The Last Ember', duration: 5 }), 600);
       setTimeout(() => ui.hud?.banner?.('The Last Ember', meta ? `Stage ${this.stage} · ${meta.stageInfo().name}` : 'Sanctuary'), 200);
     }

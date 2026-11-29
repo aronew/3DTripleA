@@ -198,7 +198,8 @@ export class HumanoidRig extends CharacterRig {
     if (!clip || clip.upper) this.target[L.FEETW] = 0;
 
     // --- 4. cross-fade on source change
-    if (src !== this.source) {
+    const restart = src && src === this.source && src !== 'stagger' && ct < (this._lastCt ?? 0) - 0.25; this._lastCt = ct;
+    if (src !== this.source || restart) {
       const prev = this.source; this.source = src;
       if (!this.firstFrame) {
         this.fadeFrom.set(this.final); this.fade = 0;
@@ -264,7 +265,7 @@ export class HumanoidRig extends CharacterRig {
     // gait timing
     const s = speed; const moving = s > 0.35;
     const T = g.cycle[0] + (g.cycle[1] - g.cycle[0]) * clamp((s - 1) / 6, 0, 1);
-    const duty = clamp(g.maxContact * g.legLen / Math.max(s * T, 1e-3), 0.3, 0.62);
+    const duty = clamp(g.maxContact * g.legLen / Math.max(s * T, 1e-3), 0.2, 0.62);
     if (moving) this.phase = (this.phase + dt / T) % 1;
     this.cycleT = T; this.duty = duty; this.contactLen = s * duty * T;
     const ph = this.phase, f = this.locoW;

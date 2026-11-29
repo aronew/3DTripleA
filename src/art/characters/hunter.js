@@ -45,11 +45,11 @@ function buildHunter(sb, skel) {
     { blend: [blendAt('hips', 'spine', [0, 1, 0], 0.04), blendAt('chest', 'chest', [0, -1, 0], 0.04)] });
   sb.add(xf(limb(0.055, [0.168, 0.122], [0.168, 0.122], { radial: 14, rings: 1 }), [0, 1.02, 0]), 'leatherDark', 'hips');
   sb.add(xf(bbox(0.08, 0.06, 0.03, 0.01), [0, 0.995, 0.122]), 'bronze', 'hips');
-  sb.add(xf(limb(0.075, [0.172, 0.13], [0.176, 0.13], { radial: 14, rings: 1 }), [0, 1.11, 0], [0, 0, -9]), 'crimson', 'spine', { blend: [blendAt('hips', 'spine', [0, 1, 0], 0.05)] });
+  sb.add(xf(limb(0.075, [0.172, 0.13], [0.176, 0.13], { radial: 14, rings: 1 }), [0, 1.11, 0], [0, 0, -9]), 'sash', 'spine', { blend: [blendAt('hips', 'spine', [0, 1, 0], 0.05)] });
   // sash tail (chain)
   {
     const g = xf(extrude([[-0.045, 0], [0.045, 0], [0.04, -0.36], [0, -0.42], [-0.04, -0.36]], 0.012, 0.003), [-0.135, 0.98, 0.115], [0, -25, 0]);
-    sb.add(g, 'crimson', 'hips', { weights: (p) => { const h = (0.97 - p.y) / 0.17; return h < 0.1 ? [['hips', 1]] : h < 1 ? [['hips', 1 - h], ['sash0', h]] : h < 2 ? [['sash0', 2 - h], ['sash1', h - 1]] : [['sash1', 1]]; } });
+    sb.add(g, 'sash', 'hips', { weights: (p) => { const h = (0.97 - p.y) / 0.17; return h < 0.1 ? [['hips', 1]] : h < 1 ? [['hips', 1 - h], ['sash0', h]] : h < 2 ? [['sash0', 2 - h], ['sash1', h - 1]] : [['sash1', 1]]; } });
   }
   // --- tabard (front & back layered panels on chains)
   const tabW = (pre) => (p) => { const h = (0.97 - p.y) / 0.22; return h < 0 ? [['hips', 1]] : h < 1 ? [['hips', Math.max(0, 1 - h * 1.5)], [pre + '0', Math.min(1, h * 1.5)]] : h < 2 ? [[pre + '0', 2 - h], [pre + '1', h - 1]] : [[pre + '1', 1]]; };
@@ -65,7 +65,7 @@ function buildHunter(sb, skel) {
   sb.add(xf(strip([[-0.12, 1.42, 0.12], [-0.11, 1.18, 0.135]], 0.01, 0.012)), 'runeCyan', 'chest', { uv: false });
   sb.add(xf(strip([[0.12, 1.42, 0.12], [0.11, 1.18, 0.135]], 0.01, 0.012)), 'runeCyan', 'chest', { uv: false });
   // diagonal crimson sash across the chest (left shoulder -> right hip)
-  sb.add(xf(bbox(0.07, 0.5, 0.03, 0.01), [0.0, 1.27, 0.125], [-6, 0, -32]), 'crimson', 'chest', { blend: [blendAt('spine', 'chest', [0, 1, 0], 0.06)] });
+  sb.add(xf(bbox(0.07, 0.5, 0.03, 0.01), [0.0, 1.27, 0.125], [-6, 0, -32]), 'sash', 'chest', { blend: [blendAt('spine', 'chest', [0, 1, 0], 0.06)] });
   // neck
   sb.add(xf(limb(0.12, 0.055, 0.065, { radial: 8, rings: 1 }), [0, 1.55, 0]), 'leatherDark', 'neck', { blend: [blendAt('chest', 'neck', [0, 1, 0], 0.03)] });
   // --- mantle (short capelet over shoulders)
@@ -120,7 +120,7 @@ function buildHunter(sb, skel) {
     { blend: [{ bone: 'clav_l', at: [B.upperarm_l.x, B.upperarm_l.y + 0.05, 0], dir: [0, -1, 0], len: 0.05 }] });
   // --- cloak (back drape) on chains, ragged hem + cyan rune hem line
   {
-    const prof = [[0.16, 1.5], [0.25, 1.4], [0.31, 1.22], [0.37, 0.98], [0.43, 0.72], [0.5, 0.44]];
+    const prof = [[0.16, 1.5], [0.25, 1.4], [0.31, 1.22], [0.37, 0.98], [0.45, 0.72], [0.55, 0.44]];
     const phi0 = 103 * D2R, phiL = 154 * D2R;
     const g = lathe(prof, 16, phi0, phiL); const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -150,10 +150,15 @@ function buildHunter(sb, skel) {
     };
     sb.add(g, 'cloth', 'chest', { weights: cloakW });
     const hem = [];
-    for (let k = 0; k <= 24; k++) { const a = phi0 + (k / 24) * phiL; const r = 0.47, yy = 0.55; hem.push([Math.sin(a) * (r + 0.004), yy, Math.cos(a) * (r + 0.004) * 0.78 - 0.04]); }
+    for (let k = 0; k <= 24; k++) { const a = phi0 + (k / 24) * phiL; const r = 0.52, yy = 0.55; hem.push([Math.sin(a) * (r + 0.004), yy, Math.cos(a) * (r + 0.004) * 0.78 - 0.04]); }
     sb.add(strip(hem, 0.02, 0.006), 'runeCyan', 'chest', { uv: false, weights: cloakW });
     const hem2 = hem.map(([x, yy, z]) => [x * 0.86, 0.95, (z + 0.04) * 0.86 - 0.04]);
     sb.add(strip(hem2, 0.01, 0.006), 'runeCyan', 'chest', { uv: false, weights: cloakW });
+    // back rune: vertical glyph line + chevron down the cloak centre (reads from behind at gameplay distance)
+    const backZ = (y) => { const r = y > 1.22 ? 0.31 : y > 0.98 ? 0.37 - (y - 0.98) * 0.25 : 0.43 - (y - 0.72) * 0.23; return -r * 0.78 - 0.04 - 0.006; };
+    const pts = []; for (let k = 0; k <= 6; k++) { const yy = 1.3 - k * 0.11; pts.push([0, yy, backZ(yy)]); }
+    sb.add(strip(pts, 0.024, 0.006), 'runeCyan', 'chest', { uv: false, weights: cloakW });
+    sb.add(strip([[-0.12, 1.08, backZ(1.08)], [0, 0.98, backZ(0.98)], [0.12, 1.08, backZ(1.08)]], 0.018, 0.006), 'runeCyan', 'chest', { uv: false, weights: cloakW });
     // clasp
     sb.add(xf(bbox(0.06, 0.06, 0.03, 0.012), [0.16, 1.43, 0.08], [0, 30, 45]), 'bronze', 'chest');
   }
@@ -342,7 +347,7 @@ export function createHunter(opts = {}) {
     defs, height: 1.8, radius: 0.4, build: buildHunter, poseBones: POSE_BONES, stance: STANCE, run: RUN, runSpeed: 6.5,
     clips: CLIPS, aliases: { heavy_charge: 'heavy', heavy_release: 'heavy', charge: 'heavy', hammer_special: 'special', glaive_light1: 'light1', glaive_light2: 'light2', glaive_light3: 'light3', glaive_heavy: 'heavy' },
     extraClipNames: ['turn', 'start', 'stop', 'strafe'],
-    gait: { lift: 0.15, stanceW: 0.12, maxContact: 1.0, cycle: [1.15, 0.66], bob: 0.035 },
+    gait: { lift: 0.17, stanceW: 0.12, maxContact: 0.8, cycle: [1.1, 0.6], bob: 0.04 },
     armSwing: 0.6,
     weapon: { gripOffset: 0.085, lhGrip: 0.34 },
     sockets: {
@@ -355,9 +360,9 @@ export function createHunter(opts = {}) {
       muzzle: { bone: 'hand_l', pos: [0, -0.16, 0.08] },
     },
     chains: [
-      { name: 'cloakB', bones: ['cloakB0', 'cloakB1', 'cloakB2'], out: [0, -1], k: 70, c: 9, drag: 0.1, inertia: 0.06, flare: 0.05, wind: 0.035, phase: 0 },
-      { name: 'cloakL', bones: ['cloakL0', 'cloakL1', 'cloakL2'], out: [0.8, -0.6], k: 75, c: 9, drag: 0.09, inertia: 0.06, flare: 0.06, flareTurn: 0.1, wind: 0.04, phase: 1.3 },
-      { name: 'cloakR', bones: ['cloakR0', 'cloakR1', 'cloakR2'], out: [-0.8, -0.6], k: 75, c: 9, drag: 0.09, inertia: 0.06, flare: 0.06, flareTurn: 0.1, wind: 0.04, phase: 2.1 },
+      { name: 'cloakB', bones: ['cloakB0', 'cloakB1', 'cloakB2'], out: [0, -1], k: 70, c: 9, drag: 0.06, inertia: 0.05, flare: 0.05, wind: 0.035, phase: 0 },
+      { name: 'cloakL', bones: ['cloakL0', 'cloakL1', 'cloakL2'], out: [0.8, -0.6], k: 75, c: 9, drag: 0.05, inertia: 0.05, flare: 0.06, flareTurn: 0.1, wind: 0.04, phase: 1.3 },
+      { name: 'cloakR', bones: ['cloakR0', 'cloakR1', 'cloakR2'], out: [-0.8, -0.6], k: 75, c: 9, drag: 0.05, inertia: 0.05, flare: 0.06, flareTurn: 0.1, wind: 0.04, phase: 2.1 },
       { name: 'tabF', bones: ['tabF0', 'tabF1'], out: [0, 1], k: 110, c: 12, drag: 0.05, inertia: 0.03, flare: 0, wind: 0.02, phase: 0.7, max: [0.8, 0.5] },
       { name: 'tabB', bones: ['tabB0', 'tabB1'], out: [0, -1], k: 110, c: 12, drag: 0.06, inertia: 0.03, flare: 0, wind: 0.02, phase: 1.9 },
       { name: 'sash', bones: ['sash0', 'sash1'], out: [-1, 0.3], k: 60, c: 6, drag: 0.08, inertia: 0.06, flare: 0.03, wind: 0.05, phase: 2.7 },

@@ -113,7 +113,7 @@ function createAnvilSovereign() {
       r.chainByName.skB.minX[0] = Math.atan2(Math.max(0, -kb - 0.35), 1.0) * 1.2;
       for (const n of ['skF', 'skB', 'skL', 'skR']) r.chainByName[n].biasX = -F[bi.hips] * 0.9;
     },
-    aliases: { walk: '__loco', attack: 'slam', slam_attack: 'slam', sweep_attack: 'sweep', phase: 'phase_transition', transition: 'phase_transition', roar: 'phase_transition' },
+    aliases: { walk: '__loco', attack: 'slam', wave: 'slam', wave5: 'slam', combo_slam1: 'slam', combo_slam2: 'slam', combo_sweep: 'sweep', vents: 'phase_transition', spawn: 'phase_transition', slam_attack: 'slam', sweep_attack: 'sweep', phase: 'phase_transition', transition: 'phase_transition', roar: 'phase_transition' },
     extraClipNames: ['walk'],
     clips: {
       slam: { phases: [0.6, 0.68], keys: [ // right anvil overhead slam

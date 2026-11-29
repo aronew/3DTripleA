@@ -18,7 +18,8 @@ export const PALETTE = {
 export const MAT_SPECS = {
   cloth: { color: 0x5a5f6c, rough: 0.92, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
   clothLight: { color: 0x55524c, rough: 0.9, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
-  crimson: { color: 0xa81f31, rough: 0.85, metal: 0, tex: 'cloth', side: THREE.DoubleSide, emissive: PALETTE.crimson, ei: 1.6, emissiveMapFromAlbedo: true },
+  crimson: { color: 0x8e1b2a, rough: 0.85, metal: 0, tex: 'cloth', side: THREE.DoubleSide },
+  sash: { color: 0xa81f31, rough: 0.8, metal: 0, tex: 'cloth', side: THREE.DoubleSide, emissive: PALETTE.crimson, ei: 1.6, emissiveMapFromAlbedo: true },
   leather: { color: 0x5e4635, rough: 0.6, metal: 0, tex: 'leather' },
   leatherDark: { color: 0x3a2f28, rough: 0.65, metal: 0, tex: 'leather' },
   bronze: { color: 0xc09058, rough: 0.38, metal: 0.45, tex: 'metal' },

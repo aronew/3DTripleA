@@ -210,7 +210,7 @@ export class Hud {
     const b = this.boss; if (!b) return;
     setText(this.bossName, b.displayName || b.name || b.def?.name || 'Guardian'); setText(this.bossTitle, b.title || b.def?.title || 'Planetary Guardian');
     const phases = b.phaseCount || b.phases?.length || b.def?.phases?.length || b.def?.phaseCount || 3;
-    const cur = this.bossPhase ?? b.phase ?? 0;
+    const cur = Math.max(0, (this.bossPhase ?? b.phase ?? 1) - (b.phaseBase ?? 1)); // C's phases are 1-based
     this.bossPhases.textContent = '';
     for (let i = 0; i < phases; i++) this.bossPhases.append(h('i', { class: 'pip' + (i >= cur ? ' on' : ''), title: `Phase ${i + 1}` }));
     this.bossPhases.setAttribute('aria-label', `Phase ${cur + 1} of ${phases}`);
@@ -219,11 +219,15 @@ export class Hud {
     const b = this._findBoss(scene);
     if (!b || b.alive === false || b.hp <= 0) { if (!this.bossEl.classList.contains('hidden')) this.bossEl.classList.add('hidden'); if (b && (b.alive === false || b.hp <= 0)) this.boss = null; return; }
     this.bossEl.classList.remove('hidden');
-    if (b.phase != null && b.phase !== this.bossPhase) { this.bossPhase = b.phase; this._buildBoss(); }
-    const r = clamp01(b.hp / (b.maxHp || 1)); stepTrail(this.bossTrail, r, dt);
+    const info = b.ui?.() || null; // C's boss snapshot {name,hp,maxHp,phase,stagger 0..1,staggered}
+    const phase = info?.phase ?? b.phase;
+    if (phase != null && phase !== this.bossPhase) { this.bossPhase = phase; this._buildBoss(); }
+    if (info?.name && this.bossName.textContent !== info.name) setText(this.bossName, info.name);
+    const r = clamp01((info?.hp ?? b.hp) / ((info?.maxHp ?? b.maxHp) || 1)); stepTrail(this.bossTrail, r, dt);
     this.bossFill.style.transform = `scaleX(${r})`; this.bossTrailEl.style.transform = `scaleX(${this.bossTrail.trail})`;
-    const mp = b.maxPoise || 0; const pr = mp ? clamp01(1 - (b.poise ?? mp) / mp) : 0; // fill = accumulated stagger
-    this.stagFill.style.transform = `scaleX(${b.staggered ? 1 : pr})`; toggleClass(this.stagBar, 'broken', !!b.staggered);
+    const mp = b.maxPoise || 0; const pr = info?.stagger != null ? clamp01(info.stagger) : mp ? clamp01(1 - (b.poise ?? mp) / mp) : 0; // fill = accumulated stagger
+    const stg = info ? info.staggered : b.staggered;
+    this.stagFill.style.transform = `scaleX(${stg ? 1 : pr})`; toggleClass(this.stagBar, 'broken', !!stg);
   }
 
   // ---------------------------------------------------------------- damage direction

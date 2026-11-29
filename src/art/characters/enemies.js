@@ -218,11 +218,13 @@ function createSentinel() {
     sb.add(xf(extrude([[0, 0], [0.04, 0.1], [0.0, 0.42], [-0.18, 0.3], [-0.06, 0.06]], 0.02, 0.005), [0, H.y + 0.18, H.z - 0.02], [0, -90, 0]), 'bronze', 'head');
     sb.add(xf(limb(0.1, 0.06, 0.06, { radial: 6, rings: 1 }), [0, B.neck.y + 0.06, 0]), 'stone', 'neck');
     // tower shield on left forearm (outside), crimson rune
-    const fa = B.forearm_l; const sx0 = fa.x + 0.12;
-    sb.add(xf(extrude([[-0.27, 0.42], [0.27, 0.42], [0.3, -0.3], [0, -0.55], [-0.3, -0.3]], 0.06, 0.02), [sx0, fa.y - 0.12, fa.z + 0.0], [0, 90, 0]), 'obsidian', 'forearm_l');
-    sb.add(xf(extrude([[-0.29, 0.44], [0.29, 0.44], [0.29, 0.38], [-0.29, 0.38]], 0.07, 0.004), [sx0, fa.y - 0.12, fa.z], [0, 90, 0]), 'bronze', 'forearm_l');
-    sb.add(xf(strip([[sx0 + 0.036, fa.y + 0.18, 0], [sx0 + 0.036, fa.y - 0.55, 0]], 0.035, 0.012)), 'glowCrimson', 'forearm_l', { uv: false });
-    sb.add(xf(strip([[sx0 + 0.036, fa.y - 0.12, -0.2], [sx0 + 0.036, fa.y - 0.12, 0.2]], 0.03, 0.012)), 'glowCrimson', 'forearm_l', { uv: false });
+    // shield in front of the left forearm, built tilted back 60 deg so it stands upright in the guard pose
+    const fa = B.forearm_l; const sz = fa.z + 0.14, sy = fa.y - 0.12, sxs = fa.x + 0.02;
+    const tilt = (g) => { g.translate(0, 0, 0); g.rotateX(60 * Math.PI / 180); g.translate(sxs, sy, sz); return g; };
+    sb.add(tilt(extrude([[-0.3, 0.55], [0.3, 0.55], [0.33, -0.3], [0, -0.6], [-0.33, -0.3]], 0.06, 0.02)), 'obsidian', 'forearm_l');
+    sb.add(tilt(xf(extrude([[-0.32, 0.57], [0.32, 0.57], [0.32, 0.5], [-0.32, 0.5]], 0.07, 0.004), [0, 0, 0])), 'bronze', 'forearm_l');
+    sb.add(tilt(strip([[0, 0.45, 0.04], [0, -0.5, 0.04]], 0.04, 0.012)), 'glowCrimson', 'forearm_l', { uv: false });
+    sb.add(tilt(strip([[-0.22, 0.1, 0.04], [0.22, 0.1, 0.04]], 0.035, 0.012)), 'glowCrimson', 'forearm_l', { uv: false });
     // lance in right hand along hand +Z (forward when the arm hangs)
     const hd = B.hand_r;
     sb.add(xf(bbox(0.08, 0.1, 0.1, 0.025), [hd.x, hd.y - 0.06, hd.z]), 'obsidian', 'hand_r');
@@ -236,7 +238,7 @@ function createSentinel() {
     sb.add(xf(extrude([[-0.13, 0], [0.13, 0], [0.11, -0.55], [0, -0.62], [-0.11, -0.55]], 0.012, 0.004), [0, 1.13, 0.18]), 'crimson', 'hips', { weights: ch('tab', 1.1, 0.24) });
     sb.add(xf(lathe([[0.2, 1.72], [0.28, 1.5], [0.36, 1.0], [0.4, 0.75]], 10, Math.PI * 0.62, Math.PI * 0.76), [0, 0, -0.02], [0, 0, 0], [1, 1, 0.7]), 'crimson', 'chest', { weights: ch('cape', 1.7, 0.36) });
   };
-  const STANCE = { hips: [0, -10, 0], spine: [4, 4, 0], chest: [2, 8, 0], neck: [0, -4, 0], head: [0, -4, 0], upperarm_l: [-50, 30, 20], forearm_l: [-70, 0, 0], hand_l: [0, 0, 0], upperarm_r: [-14, 0, -10], forearm_r: [-76, 0, 0], hand_r: [0, 0, 0], pelvis: [0, -0.06, 0], fl: [0.16, 0, 0.16], fr: [-0.16, 0, -0.12] };
+  const STANCE = { hips: [0, -10, 0], spine: [4, 4, 0], chest: [2, 8, 0], neck: [0, -4, 0], head: [0, -4, 0], upperarm_l: [-30, 0, 8], forearm_l: [-30, 0, 0], hand_l: [0, 0, 0], upperarm_r: [-14, 0, -10], forearm_r: [-76, 0, 0], hand_r: [0, 0, 0], pelvis: [0, -0.06, 0], fl: [0.16, 0, 0.16], fr: [-0.16, 0, -0.12] };
   const back = pick(STANCE, ['hips', 'spine', 'chest', 'neck', 'head', 'upperarm_l', 'forearm_l', 'upperarm_r', 'forearm_r', 'hand_r', 'pelvis']);
   const couched = { upperarm_r: [-40, 0, -14], forearm_r: [-60, 0, 0], hand_r: [96, 0, 0] };
   return baseRig({
@@ -259,12 +261,12 @@ function createSentinel() {
       ] },
       attack2: { phases: [0.45, 0.56], keys: [ // shield bash
         { t: 0 },
-        { t: 0.45, e: 'out', chest: [0, 30, 0], hips: [0, 10, 0], upperarm_l: [-30, 60, 40], forearm_l: [-90, 0, 0], pelvis: [0, -0.1, -0.08] },
-        { t: 0.56, e: 'snap', chest: [14, -26, 0], spine: [10, -10, 0], upperarm_l: [-80, 10, 10], forearm_l: [-20, 0, 0], pelvis: [0, -0.16, 0.36], fl: [0.18, 0, 0.6], fr: [-0.16, 0, -0.1] },
+        { t: 0.45, e: 'out', chest: [0, 30, 0], hips: [0, 10, 0], upperarm_l: [-10, 20, 20], forearm_l: [-50, 0, 0], pelvis: [0, -0.1, -0.08] },
+        { t: 0.56, e: 'snap', chest: [14, -26, 0], spine: [10, -10, 0], upperarm_l: [-62, 0, 0], forearm_l: [2, 0, 0], pelvis: [0, -0.16, 0.36], fl: [0.18, 0, 0.6], fr: [-0.16, 0, -0.1] },
         { t: 1, e: 'io', ...back, fl: [0.16, 0, 0.4], fr: [-0.16, 0, 0.0] },
       ] },
       charge: { upper: true, phases: [0.3, 0.8], keys: [
-        { t: 0 }, { t: 0.3, e: 'out', chest: [10, 0, 0], spine: [14, 0, 0], ...couched, upperarm_l: [-60, 10, 10], forearm_l: [-60, 0, 0] },
+        { t: 0 }, { t: 0.3, e: 'out', chest: [10, 0, 0], spine: [14, 0, 0], ...couched, upperarm_l: [-36, 0, 6], forearm_l: [-26, 0, 0] },
         { t: 0.8, e: 'lin', chest: [12, 0, 0] }, { t: 1, e: 'io', ...back },
       ] },
       stagger: { loop: true, dur: 1.0, keys: [
@@ -304,7 +306,7 @@ function createSpitter() {
   const build = (sb, skel) => {
     const B = skel.bindPos;
     // robe torso + hood
-    sb.add(lathe([[0.1, 1.62], [0.2, 1.55], [0.24, 1.4], [0.2, 1.2], [0.17, 1.05]], 12, 0, Math.PI * 2), 'cloth', 'chest', { weights: (p) => { const w = sm(1.3, 1.1, p.y); return [['chest', 1 - w], ['body', w]]; } });
+    sb.add(lathe([[0.1, 1.62], [0.2, 1.55], [0.24, 1.4], [0.2, 1.2], [0.17, 1.05]], 12, 0.75, Math.PI * 2 - 1.5), 'cloth', 'chest', { weights: (p) => { const w = sm(1.3, 1.1, p.y); return [['chest', 1 - w], ['body', w]]; } });
     const hood = new THREE.SphereGeometry(1, 12, 8, Math.PI / 2 + 0.8, Math.PI * 2 - 1.6, 0, Math.PI * 0.75); hood.scale(0.13, 0.16, 0.15);
     const hp = hood.attributes.position; for (let i = 0; i < hp.count; i++) { const y = hp.getY(i), z = hp.getZ(i); if (y > 0.05) hp.setZ(i, z - y * 0.5); }
     hood.computeVertexNormals(); sb.add(xf(hood, [0, 1.72, 0.04]), 'cloth', 'head');
@@ -312,6 +314,7 @@ function createSpitter() {
     for (const x of [-0.035, 0.035]) sb.add(xf(ellipsoid(0.016, 0.012, 0.01, 6, 4), [x, 1.72, 0.155]), 'glowOrange', 'head');
     // crystal core + bronze ribcage
     const oct = new THREE.OctahedronGeometry(0.11, 0); oct.scale(0.8, 1.4, 0.8); sb.add(xf(oct, [0, 1.4, 0.12]), 'crystal', 'core');
+    sb.add(xf(ellipsoid(0.15, 0.2, 0.08, 8, 6), [0, 1.38, -0.02]), 'void', 'chest');
     for (let i = 0; i < 4; i++) { const y = 1.28 + i * 0.07; const r = 0.15 - Math.abs(i - 1.5) * 0.02; sb.add(xf(torus(r, 0.012, 4, 12, Math.PI * 1.1), [0, y, 0.04], [90, 0, -18 + 0]), 'bronze', 'chest'); }
     sb.add(xf(bbox(0.03, 0.34, 0.03, 0.01), [0, 1.38, 0.24]), 'bronzeDark', 'chest');
     // halo

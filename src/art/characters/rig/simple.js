@@ -56,7 +56,7 @@ export class SimpleRig extends CharacterRig {
       if (state.stagger) { this.staggerT += dt; name = 'stagger'; t = this.staggerT; }
       else { this.staggerT = 0; if (state.action) { name = this.canon(state.action.name); if (name) t = this.phases[name] ? remapPhase({ phases: this.phases[name] }, state.action, this._memo) : clamp(state.action.t ?? 0, 0, 1); } }
     }
-    if (name !== A.name) { A.prevName = A.name; A.prevT = A.t; A.fade = 0; A.name = name; }
+    if (name !== A.name || (name && name !== 'stagger' && t < A.t - 0.25)) { A.prevName = A.name; A.prevT = A.t; A.fade = 0; A.name = name; }
     A.t = t; A.fade = Math.min(1, A.fade + dt / 0.1); A.w = A.name ? A.fade : 0; A.pw = A.prevName ? 1 - A.fade : 0;
     this.cfg.animate(this, dt, state, A);
     if (this.chains.length && dt > 0) {
