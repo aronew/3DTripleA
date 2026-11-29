@@ -54,7 +54,7 @@ void main(){
     float along = smoothstep(-1.0, -0.2, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
     a = across * along;
     float hot = 1.0 - smoothstep(0.0, 0.45, t);
-    c = mix(c, vec3(1.0, 0.93, 0.8), hot * (kind == 3 ? 0.2 : 0.75) * across);
+    c = mix(c, vec3(1.0, 0.97, 0.92), hot * (kind == 3 ? 0.2 : 0.4) * across);
     a *= (1.0 - t) * (1.0 - t);
   } else if (kind == 5) { // shard: sharp diamond
     float d = abs(vUv.x) + abs(vUv.y);

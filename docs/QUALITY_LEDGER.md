@@ -35,7 +35,7 @@ Environment cohesion · Materials · Lighting · VFX · UI hierarchy · Audio ·
 | V1-05 | S2 | Character | Boss/enemy hit flash floods mesh flat orange (albedo override) | kharon seed3 boss, attack | B (setTint) | fixed-pending-review (B) | critic_v_boss_27.png |; after: captures/tmp/b_before_after_flash.png
 | V1-06 | S2 | Animation | Run reads as gliding; no stride visible under cloak; glaive carried horizontal | lab run | B (+A carry state) | fixed-pending-review (B) | critic_v_motion_run_zoom.jpg |; after: captures/tmp/b_strip_run.png
 | V1-07 | S2 | Camera | Boss framing too tight; arena context lost; player occluded by boss | boss fight | A | open | critic_v_boss_sheet.jpg |
-| V1-08 | S3 | Lighting | Lava & Ilyth tide pools clip to white; water reads as smoke | boss room; ilyth r1 | D | open | critic_v_boss_39.png, critic_v_dun_ilyth_r1.png |
+| V1-08 | S3 | Lighting | Lava & Ilyth tide pools clip to white; water reads as smoke | boss room; ilyth r1 | D | fixed-pending-review (D) | critic_v_boss_39.png, critic_v_dun_ilyth_r1.png |; after: captures/tmp/d_dun_ilyth_r1_after.png
 | V1-09 | S3 | FX | Damage numbers stack/overlap ("1010") | boss/lab | E | open | critic_v_boss_39.png |
 | V1-10 | S3 | FX | White impact flash cards hide target for ≥1 frame | crowd | E | open | critic_v_crowd_05.png |
 | V1-11 | S3 | Content | Ilyth/Varn fall back to Anvil Sovereign boss & lack own enemies | dungeon ilyth/varn | C + B + G | open | dungeonScene._startBoss |
@@ -43,7 +43,7 @@ Environment cohesion · Materials · Lighting · VFX · UI hierarchy · Audio ·
 | V1-13 | S4 | UI | Hub stage title low contrast over reactor glow | hub | H | open | critic_v_hub.png |
 | V1-14 | S4 | UI | Inventory lacks item art/rarity colour; wrong header in lab | lab, I | H | open | critic_v_inventory.png |
 | D-002 | S2 | Readability | Hunter (dark cloak) separates only weakly from mid-dark floor at gameplay distance; needs rim/fresnel + brighter accents | ?scene=lab, default camera | B | open | captures/tmp/d_lab_integration.png |
-| D-003 | S3 | Lighting | Pillar-top brazier fires blow out capitals (clipped white) | ?scene=lab | D | open | captures/tmp/d_kharon_game.png |
+| D-003 | S3 | Lighting | Pillar-top brazier fires blow out capitals (clipped white) | ?scene=lab | D | fixed-pending-review (D) | captures/tmp/d_kharon_game.png |; after: captures/tmp/d_lab_kharon_after.png
 | D-004 | S3 | Composition | Kharon landmark (forge colossus) not visible from gameplay framing — arena lacks depth/landmark in normal play | ?scene=lab, player at center | D | open | captures/tmp/d_kharon_hero.png vs d_kharon_game.png |
 | D-005 | S4 | Env | Gate leaf texture slides while opening (world-mapped UVs) | d_env viewer, gate | D | open | report D |
 | D-006 | S4 | Env | Pit-edge demo gap in kit showcase | d_env.html?view=kit | D | open | captures/tmp/d_kharon_kit.png |

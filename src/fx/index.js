@@ -205,20 +205,20 @@ export class FX {
     // V1-04: player-dealt hits are cyan/white; element adds a minority secondary layer; enemy-dealt hits stay warm-red
     const PC = [0.55, 0.92, 1.0];
     const spk = victimPlayer ? [1.0, 0.32, 0.2] : byPlayer ? PC : E.spark;
-    this.sparks(px, py, pz, dx, dz, 9 * s, spk, { speed: 10 * s, spread: 0.8, size: 0.19 * s, life: 0.28, intensity: 3.0 });
+    this.sparks(px, py, pz, dx, dz, 7 * s, spk, { speed: 10 * s, spread: 0.8, size: 0.18 * s, life: 0.26, intensity: 2.1 });
     if (byPlayer && element !== 'physical') this.sparks(px, py, pz, dx, dz, 4 * s, E.spark, { speed: 6 * s, spread: 1.2, size: 0.15, life: 0.3, intensity: 2.2 });
     const fsz = Math.min(0.38 * s, (target?.radius || 0.45) * 0.95);
-    this.flash(px, py, pz, fsz, heavy ? 0.06 : 0.045, victimPlayer ? '#ff6a4a' : byPlayer ? '#9cefff' : E.flash, '#ffffff', 4, 1.15);
+    this.flash(px, py, pz, fsz, heavy ? 0.06 : 0.045, victimPlayer ? '#ff6a4a' : byPlayer ? '#7fe9ff' : E.flash, '#e8fdff', 4, 0.85);
     const melee = !tagHas(tags, 'projectile') && !tagHas(tags, 'aoe');
     if (melee && !victimPlayer) {
       const sl = this.cards.slash.spawn(px, py, pz, heavy ? 0.16 : 0.12, 0.72 * s, 0.26 * s);
       sl.u.uRot.value = this._screenAngle(px, py, pz, dx, dz) + Math.PI / 2 + (frand() - 0.5) * 0.5;
-      sl.u.uColor.value.set(byPlayer ? '#7fe9ff' : E.flash); sl.u.uColor2.value.set('#f2feff'); sl.u.uIntensity.value = 2.4; sl.u.uParam.value = (frand() - 0.5) * 0.6;
+      sl.u.uColor.value.set(byPlayer ? '#7fe9ff' : E.flash); sl.u.uColor2.value.set('#f2feff'); sl.u.uIntensity.value = 1.7; sl.u.uParam.value = (frand() - 0.5) * 0.6;
     }
     const tx = tp?.x ?? px, tz = tp?.z ?? pz;
     this.ring(tx, tz, (heavy ? 1.3 : 0.85) * (target?.radius ? Math.max(1, target.radius / 0.5) : 1), heavy ? 0.24 : 0.17, byPlayer ? '#3fe3ff' : victimPlayer ? '#ff5a3a' : E.ring, '#eafcff', 0.9, heavy ? 0.7 : 0.35);
     if (crit) {
-      this.flash(px, py, pz, Math.min(0.7, fsz * 1.6), 0.08, '#fff1c4', '#ffffff', 6, 1.35, 0);
+      this.flash(px, py, pz, Math.min(0.7, fsz * 1.6), 0.07, '#ffe9b0', '#fffaf0', 6, 1.05, 0);
       this.sparks(px, py + 0.1, pz, dx, dz, 6, [1.0, 0.86, 0.5], { speed: 6, spread: 3.1, up: 0.8, size: 0.14, life: 0.36, kind: KIND.SHARD, stretch: 0.01, intensity: 2.4, gravity: 6 });
       this.ring(tx, tz, 1.3, 0.26, '#ffe08a', '#ffffff', 1.2, 0.7);
     }

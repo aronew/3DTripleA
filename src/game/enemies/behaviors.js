@@ -10,12 +10,12 @@ export const BRAINS = {
   // Husk / Sentinel: engage when a melee token is (or will be) available, otherwise circle on a flank ring.
   melee: {
     approach(e, dt, t) {
-      const d = distTo(e, t); const a = e.pickAttack(d);
+      const d = distTo(e, t); const a = e.pickAttack(d, (x) => x.kind !== 'charge' || e.sys.laneClear(e, t, x.shape.width / 2));
       const facingOk = e.facingDiff(t.pos.x, t.pos.z) < (e.def.shield ? 0.9 : 1.2);
       if (a && facingOk && e.tryAttack(a, t)) return;
       const ready = e.def.attacks.some((x) => !x.comboOnly && e.cooldowns[x.id] <= 0);
       const tokens = e.sys.tokens; const engage = ready && (tokens.holds('melee', e) || tokens.canGrant('melee')) && e.sys.onScreen(e);
-      const stop = (e.def.attacks[0].range[1]) * 0.75;
+      const near = e.def.attacks.find((x) => x.kind === 'melee' && !x.comboOnly) || e.def.attacks[0]; const stop = near.range[1] * 0.75;
       if (engage) {
         if (d > stop) { // approach from our flank side so groups arrive spread out
           if (d > 4) { const p = flankPoint(e, t, Math.max(stop, d * 0.5)); e.navTo(p.x, p.z, e.def.speed, dt); }
@@ -36,6 +36,19 @@ export const BRAINS = {
     },
   },
 
+  // Mirror Acolyte: faces the target to keep its mirror up, holds mid range, palms close attackers away, bursts when charged.
+  mirror: {
+    approach(e, dt, t) {
+      const d = distTo(e, t); e.faceToward(t.pos.x, t.pos.z); e.turnMult = 1.2;
+      const a = e.pickAttack(d); if (a && e.facingDiff(t.pos.x, t.pos.z) < 0.5 && e.tryAttack(a, t)) return;
+      const [lo, hi] = e.def.keepRange;
+      if (d > hi || !e.hasLOS(t)) e.navTo(t.pos.x, t.pos.z, e.def.speed, dt);
+      else if (d < lo && d > e.def.fleeRange) e.navAway(t.pos.x, t.pos.z, e.def.speed * 0.6);
+      else { e.strafeT -= dt; if (e.strafeT <= 0 || e.lastHitWall) { e.strafeSign = -e.strafeSign; e.strafeT = 1.5 + e.sys.rng.next() * 1.5; } const dx = (t.pos.x - e.pos.x) / d, dz = (t.pos.z - e.pos.z) / d; e.steer(-dz * e.strafeSign, dx * e.strafeSign, e.def.speed * 0.35); }
+    },
+    reposition(e, dt, t) { e.faceToward(t.pos.x, t.pos.z); if (e.stateT > 0.35) e.setState('approach'); },
+  },
+
   // Warden Spitter: holds a distance band, strafes, retreats when crowded, fires when it has a ranged token.
   ranged: {
     approach(e, dt, t) {
@@ -48,7 +61,8 @@ export const BRAINS = {
         e.navAway(t.pos.x, t.pos.z, e.def.speed); return;
       }
       if (los && d <= hi + 1.5 && (d >= lo - 0.75 || e.lastHitWall)) {
-        const a = e.pickAttack(d, (x) => (x.id === 'fan' ? d < 7.5 : true));
+        const still = (t.vel ? Math.hypot(t.vel.x, t.vel.z) : 0) < 0.6;
+        const a = e.pickAttack(d, (x) => (x.id === 'fan' ? d < 7.5 : x.id === 'mortar' ? still || d > 9 : true));
         if (a && e.facingDiff(t.pos.x, t.pos.z) < 0.5 && e.tryAttack(a, t)) return;
       }
       if (d > hi || !los) { e.navTo(t.pos.x, t.pos.z, e.def.speed, dt); return; }

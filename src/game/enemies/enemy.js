@@ -38,7 +38,7 @@ export class Enemy {
     this.flank = p ? Math.atan2(x - p.pos.x, z - p.pos.z) : 0; this.strafeSign = sys.rng.next() < 0.5 ? -1 : 1; this.strafeT = 0;
     this.losT = 0; this.los = true; this.directT = 0; this.direct = true; this.wp = { x: 0, z: 0, ok: false };
     this.stuckT = 0; this.nudgeT = 0; this.nudgeSign = 1; this.lastX = x; this.lastZ = z; this.progT = 0;
-    this.flinchT = 0; this.sinceHit = 99; this.flashColor = 0xffffff; this.deathT = 0; this.removed = false; this.cause = null;
+    this.flinchT = 0; this.flinchImmuneT = 0; this.hyper = false; this.hoverY = 0; this.mirrorCharge = 0; this.sinceHit = 99; this.flashColor = 0xffffff; this.deathT = 0; this.removed = false; this.cause = null;
     this.stepAcc = 0; this.lastToken = null; this.wallStunned = false;
     this.brain = BRAINS[def.brain || def.role] || BRAINS.melee;
     // rig
@@ -59,6 +59,7 @@ export class Enemy {
     if (!this.alive) { this.deathT += dt; this.integrate(dt, true); if (this.deathT > DESPAWN_AFTER && !this.removed) this.sys.despawn(this); return; }
     this.tickStatuses(dt); if (!this.alive) return;
     for (const k in this.cooldowns) if (this.cooldowns[k] > 0) this.cooldowns[k] -= dt;
+    if (this.flinchImmuneT > 0) this.flinchImmuneT -= dt; this.hyper = false;
     this.wish.speed = 0; this.wantFacing = null; this.turnMult = 1;
     const tgt = this.sys.target();
     switch (this.state) {
@@ -171,7 +172,7 @@ export class Enemy {
   /** First usable attack for distance d (cooldown ready, in range, not combo-only). */
   pickAttack(d, filter) {
     for (const a of this.def.attacks) {
-      if (a.comboOnly || this.cooldowns[a.id] > 0) continue; if (d < a.range[0] || d > a.range[1]) continue;
+      if (a.comboOnly || this.cooldowns[a.id] > 0) continue; if (a.needsCharge && this.mirrorCharge < a.needsCharge) continue; if (d < a.range[0] || d > a.range[1]) continue;
       if (filter && !filter(a)) continue; return a;
     }
     return null;
@@ -181,13 +182,14 @@ export class Enemy {
     if (!a) return false;
     if (a.needsLOS && !this.hasLOS(tgt)) return false;
     if (!this.sys.onScreen(this)) return false;
-    if (!this.sys.tokens.request(a.token, this)) return false;
-    this.startAttack(a); return true;
+    const punish = this.sys.playerVulnerable(tgt);
+    if (!this.sys.tokens.request(a.token, this, punish)) return false;
+    this.startAttack(a, punish); return true;
   }
-  startAttack(a) {
+  startAttack(a, punish = false) {
     if (this.atk && this.atk.def !== a) this.sys.cancelTelegraphs(this);
     const A = this.atk || (this.atk = { def: null, phase: 'aim', t: 0, shapes: [], teleIds: [], dirX: 0, dirZ: 1, travelled: 0, len: 0, startX: 0, startZ: 0, hb: null });
-    A.def = a; A.phase = 'aim'; A.t = 0; A.tele = a.telegraph; A.shapes.length = 0; A.teleIds.length = 0; A.travelled = 0; A.hb = null;
+    A.def = a; A.phase = 'aim'; A.t = 0; A.tele = a.telegraph; A.aim = punish ? a.aim * 0.5 : a.aim; A.laneId = 0; A.shapes.length = 0; A.teleIds.length = 0; A.travelled = 0; A.hb = null;
     this.lastToken = a.token; this.wallStunned = false;
     this.setState('attack'); this.superArmor = !!a.superArmor; this.rooted = a.kind === 'explode';
     this.sys.emit('attack:start', { entity: this, attackId: a.id, weapon: this.type });
@@ -197,15 +199,18 @@ export class Enemy {
     const a = A.def; A.t += dt;
     if (A.phase === 'aim') {
       if (tgt) { this.faceToward(tgt.pos.x, tgt.pos.z); this.turnMult = a.kind === 'charge' ? 1.6 : 1.3; }
-      if (A.t >= a.aim) { A.phase = 'telegraph'; A.t = 0; this.lockAttack(a, A); }
+      if (A.t >= (A.aim ?? a.aim)) { A.phase = 'telegraph'; A.t = 0; this.lockAttack(a, A); }
     } else if (A.phase === 'telegraph') {
+      const left = A.tele - A.t; if (left <= (a.commit ?? 0.25)) this.hyper = true; // commit window: no flinch, little knockback
+      if (a.kind === 'leap') this.leapMove(a, A);
       if (A.t >= A.tele) { A.phase = 'active'; A.t = 0; this.activateAttack(a, A); }
     } else if (A.phase === 'active') {
+      this.hyper = true;
       const done = this.activeAttack(a, A, dt);
       if (done || (a.kind !== 'charge' && A.t >= a.active)) this.endActive(a, A);
     } else if (A.phase === 'recover') {
       this.superArmor = false;
-      const rec = this.wallStunned ? this.def.wallStun : a.recover;
+      const rec = this.wallStunned ? (a.wallStun ?? this.def.wallStun) : a.recover;
       if (A.t >= rec * (statusStacks(this, 'shock') > 0 ? 1.25 : 1)) {
         this.wallStunned = false;
         const nextId = a.combo; const next = nextId ? attackById(this.def, nextId) : null;
@@ -223,8 +228,24 @@ export class Enemy {
     const f = this.fwd(); const s = a.shape || {}; const ox = this.pos.x + f.x * (s.offset || 0), oz = this.pos.z + f.z * (s.offset || 0);
     A.dirX = f.x; A.dirZ = f.z; A.startX = this.pos.x; A.startZ = this.pos.z;
     const min = TELEGRAPH_MIN[this.def.weight] ?? 0.45; const dur = Math.max(a.telegraph, min); A.tele = dur;
-    if (a.kind === 'projectile') {
-      const pd = PROJECTILE_DEFS[a.projectile]; const n = a.count || 1;
+    if (a.kind === 'leap' || a.kind === 'mortar') {
+      const t = this.sys.target(); let tx = t ? t.pos.x : this.pos.x + f.x * 4, tz = t ? t.pos.z : this.pos.z + f.z * 4;
+      if (a.kind === 'leap') { // land where the target stands now, limited by a clear flight lane
+        let dx = tx - this.pos.x, dz = tz - this.pos.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+        const reach = Math.min(d - (t ? (t.radius || 0.4) + this.radius * 0.5 : 0), a.maxLeap);
+        const free = this.sys.clearance(this.pos.x, this.pos.z, dx, dz, Math.max(0, reach), this.radius);
+        tx = this.pos.x + dx * free; tz = this.pos.z + dz * free; A.dirX = dx; A.dirZ = dz; this.facing = Math.atan2(dx, dz);
+        A.startX = this.pos.x; A.startZ = this.pos.z; A.endX = tx; A.endZ = tz;
+        A.shapes.push(makeShape('circle', tx, tz, { r: s.r }));
+      } else {
+        const sh = makeShape('circle', tx, tz, { r: s.r });
+        this.sys.hazard(this, sh, dur, a.active, this.makeHit(a), a.id, COLORS.telegraph); // lobbed: committed once thrown
+        this.sys.emit('enemy:lob', { entity: this, x: tx, z: tz, time: dur });
+        return;
+      }
+    } else if (a.kind === 'projectile') {
+      const pd = PROJECTILE_DEFS[a.projectile]; const n = Math.min(5, (a.count || 1) + (a.needsCharge ? Math.floor(this.mirrorCharge / 2) : 0));
+      if (a.needsCharge) this.mirrorCharge = 0;
       for (let i = 0; i < n; i++) {
         const ang = this.facing + (i - (n - 1) / 2) * (a.spread || 0); const dx = Math.sin(ang), dz = Math.cos(ang);
         const reach = pd.speed * pd.life; const len = this.sys.col ? Math.max(1, this.sys.clearance(ox, oz, dx, dz, reach, pd.radius * 0.5)) : reach;
@@ -252,7 +273,15 @@ export class Enemy {
     if (a.kind === 'projectile') {
       const pd = PROJECTILE_DEFS[a.projectile];
       for (const sh of A.shapes) this.sys.spawnProjectile(a.projectile, this, sh.x, sh.z, Math.sin(sh.facing), Math.cos(sh.facing), { life: sh.len / pd.speed, damageMult: this.dmgMult });
+    } else if (a.kind === 'mortar') {
+      /* hazard already scheduled at lock */
+    } else if (a.kind === 'leap') {
+      this.pos.x = A.endX; this.pos.z = A.endZ; this.hoverY = 0;
+      this.sys.addHitbox(this, A.shapes[0], this.makeHit(a), 0.1, a.id);
+      this.sys.emit('camera:shake', { strength: 0.15, duration: 0.15 });
     } else if (a.kind === 'charge') {
+      // keep the lane visible while travelling (G1-06)
+      const lane = A.shapes[0]; A.laneId = this.sys.telegraph(this, lane, Math.max(0.1, A.len / a.chargeSpeed), a.id + '_lane');
       A.hb = this.sys.addHitbox(this, makeShape('circle', this.pos.x, this.pos.z, { r: a.shape.width / 2 }), this.makeHit(a, A.dirX, A.dirZ), 99, a.id, { follow: true });
     } else if (a.kind === 'pound') {
       this.sys.addHitbox(this, A.shapes[0], this.makeHit(a), a.active, a.id);
@@ -287,10 +316,17 @@ export class Enemy {
   }
   endActive(a, A) {
     if (A.hb) { this.sys.removeHitbox(A.hb); A.hb = null; }
+    if (A.laneId) { this.sys.cancelTelegraph(A.laneId); A.laneId = 0; }
     A.phase = 'recover'; A.t = 0; this.superArmor = false;
     if (!a.combo) this.sys.tokens.release(a.token, this);
     if (!this.alive) return;
     if (this.wallStunned) this.setStateKeepAttack();
+  }
+  /** Leap flight happens inside the telegraph's last `flight` seconds so the decal stays up until touchdown. */
+  leapMove(a, A) {
+    const flight = 0.35; const k = (A.t - (A.tele - flight)) / flight; if (k <= 0) return;
+    const c = Math.min(1, k); this.pos.x = A.startX + (A.endX - A.startX) * c; this.pos.z = A.startZ + (A.endZ - A.startZ) * c; this.hoverY = Math.sin(c * Math.PI) * 1.2;
+    this.vel.set(0, 0, 0);
   }
   setStateKeepAttack() { /* stays in 'attack' recover phase; rig reads wallStunned → stagger pose */ }
   cancelAttack() {
@@ -299,7 +335,8 @@ export class Enemy {
     this.sys.removeHitboxesOf(this);
     this.sys.tokens.releaseAll(this);
     const a = this.atk.def; this.cooldowns[a.id] = Math.max(this.cooldowns[a.id] || 0, a.cooldown * 0.5);
-    this.atk = null; this.superArmor = false; this.rooted = false; this.wallStunned = false;
+    if (this.atk.laneId) this.sys.cancelTelegraph(this.atk.laneId);
+    this.atk = null; this.superArmor = false; this.rooted = false; this.wallStunned = false; this.hoverY = 0;
   }
 
   // ---------------------------------------------------------------- damage
@@ -314,6 +351,15 @@ export class Enemy {
     if (!this.alive) return r;
     if (this.invulnerable) { r.evaded = true; r.immune = true; return r; }
     let mult = 1, pmult = 1;
+    const mir = this.def.mirror; const tags = hit.tags instanceof Set ? [...hit.tags] : (hit.tags || []);
+    if (mir && tags.includes('projectile') && this.state !== 'stagger' && this.state !== 'flinch' && !this.atk) {
+      const dx = -(hit.dir?.x || 0), dz = -(hit.dir?.z || 0);
+      if (Math.abs(dx) + Math.abs(dz) > 1e-4 && Math.abs(wrapAngle(Math.atan2(dx, dz) - this.facing)) <= mir.arc / 2) {
+        r.blocked = true; r.reflected = true; this.mirrorCharge = Math.min(mir.maxCharge, this.mirrorCharge + 1); this.flashT = FLASH; this.flashColor = COLORS.shield;
+        if (this.mirrorCharge >= 2 && this.cooldowns.mirror_burst > 0.4) this.cooldowns.mirror_burst = 0.4;
+        this.sys.emit('enemy:reflect', { entity: this, hit, charge: this.mirrorCharge }); return r;
+      }
+    }
     const sh = this.def.shield;
     if (sh && this.state !== 'stagger' && !this.wallStunned && !(hit.tags && [].concat(hit.tags instanceof Set ? [...hit.tags] : hit.tags).includes('unblockable'))) {
       const dx = -(hit.dir?.x || 0), dz = -(hit.dir?.z || 0); let inc = null;
@@ -337,14 +383,24 @@ export class Enemy {
       if (this.superArmor) this.poise = Math.max(1, this.poise - pd * 0.5); // super armor erodes but can't break
       else this.poise -= pd;
     }
-    if (this.poise <= 0 && this.state !== 'stagger') {
+    if (this.def.flinch) {
+      // poise-based flinch (G1-02): small enemies flinch when poise breaks, then get a short flinch immunity so
+      // rapid-fire weapons can't stunlock; the commit window (hyper) at the end of a windup can't be interrupted.
+      if (this.poise <= 0) {
+        const heavy = pd >= this.maxPoise * 1.5;
+        if (this.hyper || this.flinchImmuneT > 0 || this.state === 'spawn') this.poise = 1;
+        else {
+          this.poise = this.maxPoise; this.flinchImmuneT = (this.def.flinchImmune ?? 1) + (heavy ? this.def.staggerTime : 0);
+          r.staggered = heavy; r.poiseBroken = true; this.cancelAttack(); this.setState(heavy ? 'stagger' : 'flinch');
+          if (heavy) this.sys.emit('enemy:stagger', { entity: this });
+        }
+      }
+    } else if (this.poise <= 0 && this.state !== 'stagger') {
       r.staggered = true; r.poiseBroken = true; this.cancelAttack(); this.setState('stagger'); this.poise = 0;
       this.sys.emit('enemy:stagger', { entity: this }); this.onStagger?.();
-    } else if (this.def.flinch && !this.superArmor && dmg > 0 && this.state !== 'stagger' && this.state !== 'spawn') {
-      this.cancelAttack(); this.setState('flinch');
     }
     let kb = (hit.knockback || 0) / Math.max(0.5, this.mass);
-    if (this.superArmor || this.rooted) kb *= this.rooted ? 0 : 0.15; if (r.staggered) kb *= 1.35; if (r.blocked) kb *= 0.5;
+    if (this.superArmor || this.rooted) kb *= this.rooted ? 0 : 0.15; else if (this.hyper) kb *= 0.3; if (r.staggered) kb *= 1.35; if (r.blocked) kb *= 0.5;
     r.knockback = Math.min(18, kb);
     if (r.knockback > 0) { const dx = hit.dir?.x || 0, dz = hit.dir?.z || 0; const l = Math.hypot(dx, dz); if (l > 1e-4) { this.knock.x += (dx / l) * r.knockback; this.knock.z += (dz / l) * r.knockback; } }
     this.afterHit?.(hit, r);
@@ -373,7 +429,7 @@ export class Enemy {
   dispose() { this.rig?.dispose?.(); }
 
   // ---------------------------------------------------------------- visuals
-  syncRoot() { if (this.root) { this.root.position.set(this.pos.x, 0, this.pos.z); this.root.rotation.y = this.facing; } }
+  syncRoot() { if (this.root) { this.root.position.set(this.pos.x, this.hoverY, this.pos.z); this.root.rotation.y = this.facing; } }
   visual(dt) {
     this.syncRoot(); const st = this.rigState; const sp = Math.hypot(this.vel.x, this.vel.z);
     st.speed = this.alive ? sp : 0; st.maxSpeed = this.def.speed;
