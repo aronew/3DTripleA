@@ -14,7 +14,7 @@ export class Engine {
   /** Advance simulation deterministically by n fixed steps (used by tests/automation). */
   stepFrames(n) { for (let i = 0; i < n; i++) this._fixed(); this._render(FIXED_DT); }
   tick(now) {
-    let realDt = Math.min(0.1, (now - this.last) / 1000); this.last = now; this.realTime += realDt; this.frame++;
+    let realDt = Math.max(0, Math.min(0.1, (now - this.last) / 1000)); this.last = now; this.realTime += realDt; this.frame++;
     const s = this.stats; s.frameMs = realDt * 1000; s.history[s.hi++ % s.history.length] = s.frameMs; s.fps = s.fps * 0.95 + (1 / Math.max(realDt, 1e-4)) * 0.05;
     const t0 = performance.now();
     if (!this.manualStep) {

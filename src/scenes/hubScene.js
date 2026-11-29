@@ -54,7 +54,7 @@ export class HubScene {
     this.scene.userData.grade = { ...(this.scene.userData.grade || {}), uVignette: 0.42 };
     if (atmo?.createParticles && theme) { try { this.particles = atmo.createParticles(theme, rng.fork('p'), { bounds: B, floorY: -0.2, count: 140 + this.stage * 40 }); this.scene.add(this.particles); } catch (e) { console.warn(e); } }
     // ---- player
-    const spawn = params.from === 'run' ? { x: 0, z: -11 } : { x: 0, z: 8 };
+    const spawn = params.spawn === 'reactor' ? { x: 0, z: 3.4 } : params.from === 'run' ? { x: 0, z: -10.5 } : { x: 0, z: 6.5 };
     this.cameraRig = camMod?.CameraRig ? new camMod.CameraRig({ settings: ctx.settings, events: ctx.events, distance: 19 }) : null;
     if (this.cameraRig) this.camera = this.cameraRig.camera;
     if (worldMod?.GameWorld && playerMod?.Player) {
@@ -149,7 +149,8 @@ export class HubScene {
     this._place(g, kitOr('machinery', {}, () => { const o = new THREE.Group(); this._box(o, 2, 2, 1.6, M.metalDark, 0, 1, 0); o.userData.collider = { x: 0, z: 0, r: 1.1 }; return o; }), -15.3, -7.5, Math.PI / 2);
     const anvil = new THREE.Group(); this._box(anvil, 0.6, 0.55, 0.5, M.metalDark, 0, 0.275, 0); this._box(anvil, 1.1, 0.25, 0.42, M.metal, 0, 0.67, 0); this._box(anvil, 0.35, 0.18, 0.3, M.metal, 0.62, 0.7, 0);
     this._place(g, anvil, -12.6, -7.2, 0.3, false); this.col.circles.push({ x: -12.6, z: -7.2, r: 0.6 });
-    if (K?.brazier && th) for (const [x, z] of [[-15.6, -3.8], [-10.2, -9.4]]) this._place(g, K.brazier(th, rng, { light: forgeOn, priority: 2 }), x, z);
+    if (K?.brazier && th && forgeOn) for (const [x, z] of [[-15.6, -3.8], [-10.2, -9.4]]) this._place(g, K.brazier(th, rng, { light: true, priority: 2 }), x, z);
+    this._power(g, K, rng, has);
     // Quartermaster (east): cargo racks + console
     this._place(g, kitOr('consoleProp', {}, consoleFb), 14.8, -5.2, -Math.PI / 2);
     for (const [x, z, s, r] of [[15.6, -8.6, 1.1, 0.2], [14.3, -9.4, 0.9, -0.3], [15.5, -9.2, 0.7, 0.6], [16.0, -1.8, 1.0, 0.1], [14.9, -1.4, 0.75, -0.4]]) {
@@ -176,6 +177,42 @@ export class HubScene {
     if (forgeOn) mark(-13, 2.2, -6.5, 0xff7a1a, 6, 10, 3);
     if (archOn) mark(-13.5, 2.6, 8.5, 0xffc080, 4, 9, 2);
     mark(13, 2.8, 9, 0x9fd8ff, 2.5, 8, 1);                 // training corner
+  }
+  /** Power conduits from the reactor to each station + station dais pads. Online stations glow (cyan), offline stay dark. */
+  _power(g, K, rng, has) {
+    const M = this.M; const mk = (o) => { const m = new THREE.MeshStandardMaterial(o); this.disposables.push(m); return m; };
+    const on = mk({ color: 0x001018, emissive: 0x3fe3ff, emissiveIntensity: 2.2, roughness: 0.4 }), off = mk({ color: 0x15181c, emissive: 0x401008, emissiveIntensity: 0.35, roughness: 0.6 });
+    const warm = mk({ color: 0x200800, emissive: 0xff7a1a, emissiveIntensity: 2.4 });
+    const stations = [
+      { x: 0, z: -11.4, on: true, r: 1.9 }, { x: -12, z: -6.2, on: has('forge'), r: 2.1, warm: true }, { x: 12.4, z: -6.2, on: true, r: 2.0 },
+      { x: -12.2, z: 9, on: has('archive'), r: 2.0 }, { x: 13.1, z: 8.6, on: true, r: 1.8 }, { x: -5.2, z: 9.9, on: true, r: 1.3 }, { x: 0, z: 6.5, on: true, r: 2.2, landing: true },
+    ];
+    for (const st of stations) {
+      const mat = st.on ? (st.warm ? warm : on) : off;
+      // dais: bronze-rimmed plate + inset light ring (shape + light, not colour alone: offline rings are dark)
+      const plate = new THREE.CylinderGeometry(st.r, st.r + 0.12, 0.08, 40); const ring = new THREE.TorusGeometry(st.r - 0.28, 0.035, 6, 48); const rim = new THREE.TorusGeometry(st.r + 0.06, 0.05, 6, 48);
+      this.disposables.push(plate, ring, rim);
+      const pm = new THREE.Mesh(plate, M.floorAlt || M.floor); pm.position.set(st.x, 0.04, st.z); pm.receiveShadow = true; g.add(pm);
+      const rm = new THREE.Mesh(ring, mat); rm.rotation.x = Math.PI / 2; rm.position.set(st.x, 0.09, st.z); g.add(rm);
+      const bm = new THREE.Mesh(rim, M.metal); bm.rotation.x = Math.PI / 2; bm.position.set(st.x, 0.06, st.z); g.add(bm);
+      if (st.landing) { for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; this._box(g, 0.5, 0.03, 0.12, mat, st.x + Math.cos(a) * (st.r - 0.75), 0.09, st.z + Math.sin(a) * (st.r - 0.75), -a); } }
+      // conduit from the reactor rim to the dais
+      const dx = st.x - REACTOR.x, dz = st.z - REACTOR.z, L = Math.hypot(dx, dz); const ux = dx / L, uz = dz / L;
+      const a0 = 5.6, a1 = L - st.r - 0.1; if (a1 <= a0) continue;
+      const len = a1 - a0, cx = REACTOR.x + ux * (a0 + len / 2), cz = REACTOR.z + uz * (a0 + len / 2), ry = Math.atan2(ux, uz);
+      const body = this._box(g, 0.34, 0.1, len, M.metalDark || M.metal, cx, 0.05, cz, ry); body.castShadow = false;
+      const strip = this._box(g, 0.08, 0.03, len - 0.2, mat, cx, 0.11, cz, ry); strip.castShadow = false;
+      for (let t = a0 + 1; t < a1 - 0.5; t += 2.2) this._box(g, 0.48, 0.14, 0.16, M.metal, REACTOR.x + ux * t, 0.07, REACTOR.z + uz * t, ry);
+    }
+    // south-wall dressing: crate stacks, consoles and lamp posts so the arrival area isn't empty
+    for (const [x, z, sz, r] of [[8.5, 11.6, 0.9, 0.2], [9.5, 11.7, 0.7, -0.3], [-9, 11.6, 0.8, 0.4], [16, 4.4, 0.8, 0.1], [-16.2, -0.2, 0.9, -0.2]]) {
+      const c = new THREE.Group(); this._box(c, sz, sz * 0.8, sz, M.carved || M.wall, 0, sz * 0.4, 0); this._box(c, sz + 0.04, 0.06, sz + 0.04, M.metal, 0, sz * 0.8, 0);
+      this._place(g, c, x, z, r, false); this.col.circles.push({ x, z, r: sz * 0.6 });
+    }
+    for (const [x, z] of [[-4, 4.5], [4, 4.5], [-7.5, -11], [7.5, -11]]) {
+      const lp = new THREE.Group(); this._box(lp, 0.14, 2.6, 0.14, M.metal, 0, 1.3, 0); this._box(lp, 0.5, 0.1, 0.5, M.metalDark || M.metal, 0, 0.05, 0); this._box(lp, 0.34, 0.22, 0.34, on, 0, 2.7, 0);
+      this._place(g, lp, x, z, 0, false); this.col.circles.push({ x, z, r: 0.25 });
+    }
   }
   _buildReactor(landmarks, rng) {
     const th = this.theme;
@@ -225,7 +262,7 @@ export class HubScene {
     I({ id: 'lab', x: 13, z: 8.4, r: 2.4, text: 'Enter the *Combat Laboratory*', action: () => this._go('lab', {}) });
     I({ id: 'astrolabe', x: 0, z: -11.6, r: 2.6, text: 'Consult the *Astrolabe*', action: () => this.ctx.ui?.open('planets') });
     I({ id: 'stash', x: -5.2, z: 10.6, r: 1.9, text: 'Open *Stash*', action: () => this.ctx.ui?.open('stash') });
-    I({ id: 'reactor', x: 0, z: 2.4, r: 2.0, text: 'Tend the *Reactor Heart*', action: () => this.ctx.ui?.open('rekindle', { onRekindle: () => this._applyStage(true) }) });
+    I({ id: 'reactor', x: 0, z: 2.4, r: 2.0, text: 'Tend the *Reactor Heart*', action: () => this.ctx.ui?.open('rekindle', { onRekindle: () => { this._applyStage(true); setTimeout(() => this._go('hub', { from: 'rekindle', spawn: 'reactor' }), 1400); } }) });
     void meta;
   }
   _fallbackLights() {
