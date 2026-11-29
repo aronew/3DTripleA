@@ -57,8 +57,8 @@ function make(type) {
   return C.createEnemyModel?.(type);
 }
 if (model === 'weapons') {
-  ['ember_glaive', 'riftbreaker_hammer', 'arc_pistol'].forEach((id, i) => {
-    const w = C.createWeaponModel(id); w.position.set((i - 1) * 0.9, id === 'arc_pistol' ? 0.9 : 0.85, 0); w.rotation.z = id === 'arc_pistol' ? 0 : -0.15; w.rotation.y = -Math.PI / 2 + 0.5; scene.add(w);
+  ['ember_glaive', 'riftbreaker_hammer', 'arc_pistol', 'ember_rifle', 'scatter_cannon', 'void_lance_beam'].forEach((id, i) => {
+    const w = C.createWeaponModel(id); const gun = i >= 2; w.position.set(gun ? 0.35 : (i - 0.5) * 0.7, gun ? 1.55 - (i - 2) * 0.32 : 0.55, gun ? 0.3 : -0.3); w.rotation.z = gun ? 0 : -0.15; w.rotation.y = gun ? -Math.PI / 2 + 0.3 : -Math.PI / 2 + 0.5; scene.add(w);
   });
 } else if (model === 'lineup') {
   const list = ['swarmling', 'husk', 'warden_spitter', 'hunter', 'sentinel', 'brute', 'anvil_sovereign'];
@@ -74,7 +74,7 @@ function placeCams(target) {
   const tgt = target || new THREE.Vector3();
   const pitch = 55 * Math.PI / 180, dist = model === 'lineup' ? 26 : view === 'zoom' ? 6.5 + height : 20;
   cams.game.position.set(tgt.x, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.cos(pitch) * dist); cams.game.lookAt(tgt.x, tgt.y + 0.6, tgt.z);
-  const h = model === 'weapons' ? 1.0 : height; const cd = model === 'weapons' ? 3.2 : Math.max(4.2, h * 2.5);
+  const h = model === 'weapons' ? 1.8 : height; const cd = model === 'weapons' ? 2.6 : Math.max(4.2, h * 2.5);
   if (view === 'side') { cams.close.position.set(tgt.x + cd, tgt.y + h * 0.5, tgt.z); }
   else cams.close.position.set(tgt.x + cd * 0.55, tgt.y + h * 0.72, tgt.z + cd * 0.85);
   cams.close.lookAt(tgt.x, tgt.y + h * 0.48, tgt.z);
@@ -92,7 +92,7 @@ const state = { speed: 0, maxSpeed: 7, moveLocal: { x: 0, z: 0 }, turnRate: 0, g
 let simT = 0;
 function setStateAt(time, clipT) {
   state.action = null; state.dash = null; state.dead = false; state.stagger = false; state.hitReact = null;
-  state.speed = speed; state.moveLocal = speed > 0 ? moveDir : { x: 0, z: 0 };
+  state.speed = speed; state.moveLocal = speed > 0 ? moveDir : { x: 0, z: 0 }; if (Q.has('aim')) { const a = +Q.get('aim') * Math.PI / 180; state.aimLocal = { x: Math.sin(a), z: Math.cos(a) }; }
   if (Q.get('stagger') === '1') state.stagger = true;
   if (Q.get('dead') === '1') { state.dead = true; state.deathT = clipT ?? 1; }
   if (Q.has('hit')) state.hitReact = { dirLocal: { x: -1, z: 0 }, strength: 1, t: clipT ?? +Q.get('hit') };

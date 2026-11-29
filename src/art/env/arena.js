@@ -11,7 +11,7 @@ import { getThemeMaterials, tickMaterials } from '../materials/index.js';
 import { chamferBox, lathe, put, mergeStatic } from './geo.js';
 import * as K from './kit.js';
 import { LANDMARKS } from './landmarks.js';
-import { createParticles, hazeCard } from './atmosphere.js';
+import { createParticles, hazeCard, createHeightFog, createBackdrop } from './atmosphere.js';
 
 const PI = Math.PI;
 export const ARENA = { PX: 11, PZ: 12, WALL_T: 0.8, WALL_H: 1.2, LAVA_Y: -0.95, CH_W: 2.8, PIT_Y: -10 };
@@ -155,6 +155,8 @@ export function buildArena(theme, rng, opts = {}) {
   // ---------------------------------------------------------------- atmosphere
   const particles = createParticles(theme, rng.fork('particles'), { bounds: { minX: -outerX - 4, maxX: outerX + 4, minZ: -PZ - 8, maxZ: outerZ + 2 }, floorY: -0.8 });
   root.add(particles);
+  root.add(createHeightFog(theme, { bounds: { minX: -outerX - 6, maxX: outerX + 6, minZ: -PZ - 24, maxZ: outerZ + 4 }, layers: [{ y: -2.2, int: 0.06, s: 0.08 }, { y: -5.5, int: 0.1, s: 0.05 }] }));
+  root.add(createBackdrop(theme, rng.fork('backdrop'), { bounds: { minX: -outerX - 6, maxX: outerX + 6, minZ: -PZ - 22, maxZ: outerZ }, near: 4, far: 22, count: 22 }));
 
   // ---------------------------------------------------------------- gameplay data
   colliders.push(

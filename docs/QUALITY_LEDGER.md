@@ -11,6 +11,23 @@ Environment cohesion · Materials · Lighting · VFX · UI hierarchy · Audio ·
 ## Defects
 | ID | Sev | Area | Description | Repro | Owner | Status | Evidence |
 |---|---|---|---|---|---|---|---|
+| G1-01 | S2 | Input | Hammer discards dash/attack pressed during windup (buffer 150 ms < earliest cancel f20) | lab, hammer, attack then dash k=1..10 | A | open | captures/tmp/critic_g/resp.json |
+| G1-02 | S2 | Enemies | Fodder stunlocked by any hit (flinch on dmg>0); masher bot clears 13-pack losing 40 HP; husks/swarmlings deal 0 dmg | critic_g_crowd.mjs CROWD_MODE=fight | C | open | critic_g/dun_fight_mash.json |
+| G1-03 | S2 | Boss | Anvil Sovereign trivial: dodge bot takes 0 boss dmg in P1–P2; static shapes, long gaps, no tracking/feints | critic_g_dun_fight.mjs ROOMS=8 BOT=dodge | C | open | critic_g/dun_fight_boss.json |
+| G1-04 | S3 | Combat | `evade` never fires vs enemy hitboxes (invulnerable targets skipped) → perfect_dash proc dead | dodge.json | C (+A) | open | critic_g/dodge.json |
+| G1-05 | S3 | Enemies | Brute pound wave unavoidable by dashing through | dodge.json brutePound | C | open | critic_g/dodge.json |
+| G1-06 | S3 | Readability | Brute charge lane disappears when charge starts | sheet_brutecharge.png | C/E | open | critic_g/sheet_brutecharge.png |
+| G1-07 | S3 | Encounters | Depth-1 elite room = swarmling spam (depth0 vs minDepth off-by-one; no elites) | dungeon kharon seed3 room 6 | C/G | open | critic_g/dun_layout.json |
+| G1-08 | S3 | Animation | Weapon meshes don't sweep through hitboxes (glaive L1, hammer) | sheet_glaive_l1_zoom.png | B/A | open | critic_g/sheet_glaive_l1_zoom.png |
+| G1-09 | S3 | Combat | Hammer L1 hits at 5.0 m vs ~3.7 m visual reach | attacks.json reach | A | open | critic_g/attacks.json |
+| G1-10 | S3 | FX | Hit flash white-out 5+ frames hides next telegraph (dup of V1-10) | seq_glaive_0009.png | E | open | critic_g/seq_glaive_0009.png |
+| G1-11 | S4 | Determinism | Encounter compositions depend on prior play (director RNG forks shared rng) | seed 3 room 2 | C/G | open | report |
+| G1-12 | S4 | Feel | Light attacks give 0 camera trauma | cam.json | A | open | critic_g/cam.json |
+| G1-13 | S4 | Input | Dash into wall consumes charge, 0 m | resp.json dashWall | A | open | critic_g/resp.json |
+| G1-14 | S4 | Camera | Dungeon camera unbounded (void below south walls); manual-mode cam advances once per step | sheet_occl.png | G | open | critic_g/sheet_occl.png |
+| G1-15 | S4 | Events | boss:defeated emitted twice | boss.js:163 / dungeonScene.js:198 | C/G | open | report |
+| G1-16 | S4 | Tooling | __game.stats().drawCalls reported only last (post) pass | stats() | Lead | fixed | renderer.info.autoReset=false + per-frame reset |
+| G1-17 | S4 | FX | Telegraph decals linger ~4 frames after hit lands | sheet_husk.png | E | open | critic_g/sheet_husk.png |
 | V1-01 | S1 | FX | Telegraph fill near-opaque orange (brute slam ~35% screen) buries player/enemies | lab, enemies=brute:1, fight | E | open | captures/tmp/critic_v_lab_08.png |
 | V1-02 | S1 | Character | Warden unreadable at gameplay distance: grey cone, hairline cyan, vanishes under boss | dungeon kharon seed3 r0; boss | B (+D occlusion silhouette) | open | critic_v_dun_kharon_r0.png, critic_v_boss_27.png |
 | V1-03 | S2 | World | Generated dungeon rooms near-empty/flat; wall faces unseen; props barely used; Varn walls = floor texture; bare boss arenas | dungeon varn seed3 teleportToRoom(1/4/8) | G + D | open | critic_v_dun_sheet.jpg |
@@ -40,3 +57,7 @@ Unlabeled (not blind) A/B vs Dreadhunter store screenshots; critic recognised al
 Scores: composition 5, modeling 4, materials 5, lighting 5, animation 4, grounding 6, env cohesion 4 (lab ~6, dungeon ~3), combat readability 4, VFX 5, UI 6, temporal stability 6.
 Pairs: reference stronger in ~4.5/5 (combat, crowd, explore decisively, boss, UI); ours stronger only on single-telegraph legibility and HUD restraint.
 Design decision (user, 2026-11-29): combat becomes **hybrid, equal weight** — primary slot may be a gun or a melee weapon with equal depth.
+
+### Round 1 — gameplay critic (2026-11-29)
+Scores: responsiveness 8, attack rhythm/impact 5, dodge 7, camera 7, enemy fairness/readability 6, encounter pacing 4, reward/death/bugs/perf 5; overall feel vs Hades bar 5 ("trustworthy controls, no teeth").
+Measured: 0-frame input latency; 5 f to top speed, 4 f stop; dash 8 i-frames; sim 0.144 ms/step @30 enemies (node/Chromium sim, not render).

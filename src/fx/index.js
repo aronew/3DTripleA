@@ -8,6 +8,7 @@ import { SwingTrails } from './trails.js';
 import { Telegraphs } from './telegraphs.js';
 import { Projectiles, projPos } from './projectiles.js';
 import { DamageNumbers } from './damageNumbers.js';
+import { GunLines } from './guns.js';
 import { frand, fseed } from './util.js';
 
 const FIXED_DT = 1 / 60;
@@ -18,6 +19,7 @@ export const PALETTE = {
   enemyCore: col('#ffb27a'), enemyEdge: col('#c8321f'),
   arcCore: col('#f0ffff'), arcEdge: col('#5fd8ff'),
   voidCore: col('#f2dcff'), voidEdge: col('#9b4dff'),
+  emberSecondary: col('#ff9a52').lerp(col('#3fe3ff'), 0.35), voidSecondary: col('#9b6dff').lerp(col('#3fe3ff'), 0.4),
   gold: col('#ffd36b'), white: col('#ffffff'), crimson: col('#d2243a'), orange: col('#ff7a1a'),
 };
 // spark RGB per element (linear-ish, multiplied by HDR intensity in shader)
@@ -28,7 +30,7 @@ const ELEM = {
   void: { spark: [0.62, 0.32, 1.0], flash: '#b07aff', flash2: '#f4e6ff', ring: '#9b4dff', tint: 0xd0a0ff },
 };
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _gm = new THREE.Vector3(), _gb = new THREE.Vector3();
 const tagHas = (tags, t) => !!tags && (tags.has ? tags.has(t) : tags.includes?.(t));
 const posOf = (e) => e?.pos || e?.root?.position || null;
 const heightOf = (e) => e?.rig?.height || (e?.kind === 'boss' ? 4 : 1.7);
@@ -58,11 +60,12 @@ export class FX {
     this.trails = new SwingTrails(10);
     this.telegraphs = new Telegraphs(24);
     this.projectiles = new Projectiles(this.cards, 24);
+    this.guns = new GunLines(20);
     this.numbers = new DamageNumbers(typeof document !== 'undefined' ? (ctx.canvas?.parentElement || document.body) : null);
     this.lights = [0, 1].map(() => { const l = new THREE.PointLight(0xff8a3a, 0, 7, 2); l.userData.life = 0; l.userData.age = 0; l.userData.peak = 0; this.root.add(l); return l; });
     this.tints = []; for (let i = 0; i < 16; i++) this.tints.push({ rig: null, age: 0, life: 0.12, color: new THREE.Color(), amt: 0 });
     this.statuses = []; for (let i = 0; i < 32; i++) this.statuses.push({ target: null, id: '', until: 0, next: 0, start: 0 });
-    this.root.add(this.add.mesh, this.dust.mesh, this.trails.group, this.telegraphs.group, this.projectiles.group);
+    this.root.add(this.add.mesh, this.dust.mesh, this.trails.group, this.telegraphs.group, this.projectiles.group, this.guns.group);
     for (const k in this.cards) this.root.add(this.cards[k].group);
     // driver: an invisible mesh whose onBeforeRender ticks FX once per scene render with the active camera
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
@@ -79,7 +82,7 @@ export class FX {
   }
   detach() { this.clear(); this.root.removeFromParent(); this.scene = null; }
   clear() {
-    this.add.clear(); this.dust.clear(); for (const k in this.cards) this.cards[k].clear(); this.trails.clear(); this.telegraphs.clear(); this.projectiles.clear(); this.numbers.clear();
+    this.add.clear(); this.dust.clear(); for (const k in this.cards) this.cards[k].clear(); this.trails.clear(); this.telegraphs.clear(); this.projectiles.clear(); this.guns.clear(); this.numbers.clear();
     for (const l of this.lights) { l.intensity = 0; l.userData.life = 0; }
     for (const t of this.tints) { if (t.rig) { try { t.rig.setTint?.(t.color, 0); } catch {} } t.rig = null; }
     for (const s of this.statuses) s.target = null;
@@ -99,6 +102,7 @@ export class FX {
     this.trails.update(dt);
     this.telegraphs.update(dt, t, !!this.settings?.get?.('highContrastTelegraphs'));
     this.projectiles.update(dt, camera, this.add);
+    this.guns.update(dt, camera, t);
     // impact rings dim while an enemy telegraph is live so they never compete with it
     const dim = this.telegraphs.activeCount > 0 ? 0.45 : 1;
     for (const it of this.cards.ring.items) if (it.active) it.u.uAlpha.value = it.mesh.userData.baseAlpha * dim;
@@ -130,7 +134,7 @@ export class FX {
     n = Math.max(1, Math.round(n * this.k));
     for (let i = 0; i < n; i++) {
       const a = frand() * Math.PI * 2, r = Math.sqrt(frand()) * radius; const ox = Math.sin(a) * r, oz = Math.cos(a) * r;
-      this.add.emit(x + ox, y + frand() * height, z + oz, ox * burst * 2, rise * (0.5 + frand()), oz * burst * 2, rgb[0], rgb[1], rgb[2], intensity * (0.6 + frand() * 0.8), life * (0.6 + frand() * 0.8), size * (0.7 + frand() * 0.7), KIND.EMBER, -0.4, 2.2, 0, frand());
+      this.add.emit(x + ox, y + frand() * height, z + oz, ox * burst * 2, rise * (0.5 + frand()), oz * burst * 2, rgb[0], rgb[1], rgb[2], intensity * (0.6 + frand() * 0.8), life * (0.75 + frand() * 0.45), size * (0.7 + frand() * 0.7), KIND.EMBER, -0.4, 2.2, 0, frand());
     }
   }
   dustPuff(x, z, n, { r = 0.35, g = 0.32, b = 0.3, alpha = 0.3, size = 0.22, speed = 0.8, life = 0.6, dirx = 0, dirz = 0 } = {}) {
@@ -171,9 +175,9 @@ export class FX {
     const heavy = kind === 'heavy' || kind === 'special' || /heavy|_h\d|special|charge|slam/i.test(attackId) || arc.heavy;
     const element = arc.element || elementOfWeapon(weapon);
     let core = PALETTE.playerCore, edge = PALETTE.playerEdge, I = heavy ? 2.1 : 1.6;
-    if (element === 'ember') { core = PALETTE.emberCore; edge = PALETTE.emberEdge; }
-    else if (element === 'void') { core = PALETTE.voidCore; edge = PALETTE.voidEdge; }
-    else if (element === 'arc') { core = PALETTE.arcCore; edge = PALETTE.arcEdge; }
+    // V1-04: player trails read cyan/white; the weapon element only tints the soft outer body as a secondary layer
+    if (element === 'ember') edge = PALETTE.emberSecondary;
+    else if (element === 'void') edge = PALETTE.voidSecondary;
     if (!isPlayer(entity)) { core = PALETTE.enemyCore; edge = PALETTE.enemyEdge; I *= 0.75; }
     const sweep = Math.min(0.3, arc.duration ?? duration ?? (t > 0 && t < 1 ? t : heavy ? 0.16 : 0.1));
     const dir = Math.sign(to - from) || 1;
@@ -181,42 +185,48 @@ export class FX {
       hold: heavy ? 0.12 : 0.085, core, edge, intensity: I, tilt: dir * (heavy ? -0.5 : 0.3), tail: Math.abs(to - from) > 4 ? 0.45 : 0.7, follow: entity, seed: frand() * 10 });
   }
   impact({ target, attacker, hit = {}, result = {}, point } = {}) {
-    const tp = posOf(target); const px = point?.x ?? tp?.x ?? 0, pz = point?.z ?? tp?.z ?? 0;
+    const tp = posOf(target); let px = point?.x ?? tp?.x ?? 0, pz = point?.z ?? tp?.z ?? 0;
     const py = point && point.y > 0.2 ? point.y : heightOf(target) * 0.55;
     const tags = hit.tags; const element = hit.element || 'physical'; const E = ELEM[element] || ELEM.physical;
     const dot = tagHas(tags, 'dot') || tagHas(tags, 'status') || tagHas(tags, 'tick');
     const dmg = result.damage ?? hit.damage ?? 0; const crit = !!hit.crit; const killed = !!result.killed; const blocked = !!result.blocked;
     const heavy = tagHas(tags, 'heavy') || (hit.hitstop ?? 0) >= 0.07 || (hit.poiseDamage ?? 0) >= 40;
-    const victimPlayer = isPlayer(target);
+    const victimPlayer = isPlayer(target); const byPlayer = !victimPlayer && (isPlayer(attacker) || isPlayer(hit.attacker) || attacker?.team === 'player');
     let dx = hit.dir?.x, dz = hit.dir?.z;
-    if (dx == null) { const ap = posOf(attacker); dx = ap && tp ? tp.x - ap.x : 0; dz = ap && tp ? tp.z - ap.z : 1; }
+    if (dx == null || (dx === 0 && dz === 0)) { const ap = posOf(attacker); dx = ap && tp ? tp.x - ap.x : 0; dz = ap && tp ? tp.z - ap.z : 1; }
     const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
-    if (this.settings?.get?.('damageNumbers') !== false && (dmg > 0 || blocked)) this.numbers.spawn(px, py + 0.9, pz, dmg, { crit, element, tick: dot, player: victimPlayer, blocked });
-    if (dot) { this.sparks(px, py, pz, 0, 1, 2, E.spark, { speed: 2, spread: 3.1, size: 0.14, life: 0.25, intensity: 1.8 }); return; }
-    if (target?.rig) this.tint(target.rig, victimPlayer ? 0xffd0c0 : crit ? 0xfff0b0 : E.tint, victimPlayer ? 0.6 : 0.9, heavy ? 0.16 : 0.11);
-    const s = (heavy ? 1.45 : 1) * (crit ? 1.2 : 1);
-    if (blocked) { this.sparks(px, py, pz, -dx, -dz, 8, [0.8, 0.85, 0.95], { speed: 7, spread: 1.2, size: 0.17 }); this.flash(px, py, pz, 0.55, 0.07, '#cfd8e6', '#ffffff', 4, 2.5); return; }
-    const spk = victimPlayer ? [1.0, 0.35, 0.18] : E.spark;
-    this.sparks(px, py, pz, dx, dz, 11 * s, spk, { speed: 10 * s, spread: 0.85, size: 0.2 * s, life: 0.32, intensity: 3.2 });
-    this.flash(px, py, pz, 0.62 * s, heavy ? 0.085 : 0.065, victimPlayer ? '#ff6a4a' : E.flash, E.flash2, 4, 1.3);
+    if (this.settings?.get?.('damageNumbers') !== false && (dmg > 0 || blocked)) this.numbers.spawn(px, py + 0.9, pz, dmg, { crit, element, tick: dot, player: victimPlayer, blocked, key: target });
+    if (dot) { this.sparks(px, py, pz, 0, 1, 2, E.spark, { speed: 2, spread: 3.1, size: 0.12, life: 0.22, intensity: 1.5 }); return; }
+    if (target?.rig) this.tint(target.rig, victimPlayer ? 0xffd0c0 : crit ? 0xfff0d0 : byPlayer ? 0xd8fbff : E.tint, victimPlayer ? 0.45 : 0.5, heavy ? 0.12 : 0.09);
+    const s = (heavy ? 1.3 : 1) * (crit ? 1.15 : 1);
+    // V1-10: flash sits on the attacker-facing surface of the target, smaller than its silhouette, ≤ ~2 frames at full
+    const tr = Math.min(0.5, (target?.radius || 0.45) * 0.9); px -= dx * tr; pz -= dz * tr;
+    if (blocked) { this.sparks(px, py, pz, -dx, -dz, 8, [0.8, 0.9, 1.0], { speed: 7, spread: 1.2, size: 0.16 }); this.flash(px, py, pz, 0.32, 0.045, '#cfe8ff', '#ffffff', 4, 1.6); return; }
+    // V1-04: player-dealt hits are cyan/white; element adds a minority secondary layer; enemy-dealt hits stay warm-red
+    const PC = [0.55, 0.92, 1.0];
+    const spk = victimPlayer ? [1.0, 0.32, 0.2] : byPlayer ? PC : E.spark;
+    this.sparks(px, py, pz, dx, dz, 9 * s, spk, { speed: 10 * s, spread: 0.8, size: 0.19 * s, life: 0.28, intensity: 3.0 });
+    if (byPlayer && element !== 'physical') this.sparks(px, py, pz, dx, dz, 4 * s, E.spark, { speed: 6 * s, spread: 1.2, size: 0.15, life: 0.3, intensity: 2.2 });
+    const fsz = Math.min(0.38 * s, (target?.radius || 0.45) * 0.95);
+    this.flash(px, py, pz, fsz, heavy ? 0.06 : 0.045, victimPlayer ? '#ff6a4a' : byPlayer ? '#9cefff' : E.flash, '#ffffff', 4, 1.15);
     const melee = !tagHas(tags, 'projectile') && !tagHas(tags, 'aoe');
     if (melee && !victimPlayer) {
-      const sl = this.cards.slash.spawn(px, py, pz, heavy ? 0.2 : 0.15, 0.95 * s, 0.36 * s);
+      const sl = this.cards.slash.spawn(px, py, pz, heavy ? 0.16 : 0.12, 0.72 * s, 0.26 * s);
       sl.u.uRot.value = this._screenAngle(px, py, pz, dx, dz) + Math.PI / 2 + (frand() - 0.5) * 0.5;
-      sl.u.uColor.value.set(element === 'physical' ? '#bff6ff' : E.flash); sl.u.uColor2.value.set('#ffffff'); sl.u.uIntensity.value = 3; sl.u.uParam.value = (frand() - 0.5) * 0.6;
+      sl.u.uColor.value.set(byPlayer ? '#7fe9ff' : E.flash); sl.u.uColor2.value.set('#f2feff'); sl.u.uIntensity.value = 2.4; sl.u.uParam.value = (frand() - 0.5) * 0.6;
     }
     const tx = tp?.x ?? px, tz = tp?.z ?? pz;
-    this.ring(tx, tz, (heavy ? 1.5 : 0.95) * (target?.radius ? Math.max(1, target.radius / 0.5) : 1), heavy ? 0.28 : 0.2, E.ring, '#fff2e0', 1.0, heavy ? 0.8 : 0.45);
+    this.ring(tx, tz, (heavy ? 1.3 : 0.85) * (target?.radius ? Math.max(1, target.radius / 0.5) : 1), heavy ? 0.24 : 0.17, byPlayer ? '#3fe3ff' : victimPlayer ? '#ff5a3a' : E.ring, '#eafcff', 0.9, heavy ? 0.7 : 0.35);
     if (crit) {
-      this.flash(px, py, pz, 1.0, 0.12, '#ffd36b', '#fff4d0', 6, 1.6, 0);
-      this.sparks(px, py + 0.1, pz, dx, dz, 8, [1.0, 0.82, 0.38], { speed: 6, spread: 3.1, up: 0.8, size: 0.16, life: 0.42, kind: KIND.SHARD, stretch: 0.01, intensity: 2.6, gravity: 6 });
-      const r = this.ring(tx, tz, 1.5, 0.3, '#ffc24a', '#fff0c0', 1.5, 0.8);
-      r.u.uRot.value = 0;
+      this.flash(px, py, pz, Math.min(0.7, fsz * 1.6), 0.08, '#fff1c4', '#ffffff', 6, 1.35, 0);
+      this.sparks(px, py + 0.1, pz, dx, dz, 6, [1.0, 0.86, 0.5], { speed: 6, spread: 3.1, up: 0.8, size: 0.14, life: 0.36, kind: KIND.SHARD, stretch: 0.01, intensity: 2.4, gravity: 6 });
+      this.ring(tx, tz, 1.3, 0.26, '#ffe08a', '#ffffff', 1.2, 0.7);
     }
     if (killed) {
-      this.embers(tx, 0.3, tz, 22, [1.0, 0.45, 0.12], { radius: 0.45, height: heightOf(target) * 0.8, rise: 2.2, life: 1.0, burst: 1.2 });
-      this.sparks(px, py, pz, dx, dz, 10, [1.0, 0.55, 0.2], { speed: 7, spread: 2.0, up: 0.8, life: 0.45 });
-      this.light(tx, 1.2, tz, 0xff7a2a, 9, 0.32);
+      // short ember burst (≤0.4 s, V1-12): harvested Ember is the lore read; a cyan kill-spark marks the player's blow
+      this.embers(tx, 0.3, tz, 14, [1.0, 0.45, 0.12], { radius: 0.4, height: heightOf(target) * 0.7, rise: 2.6, life: 0.36, burst: 1.4 });
+      this.sparks(px, py, pz, dx, dz, 8, byPlayer ? PC : [1.0, 0.55, 0.2], { speed: 8, spread: 1.6, up: 0.6, life: 0.3 });
+      this.light(tx, 1.2, tz, byPlayer ? 0x9ff0ff : 0xff7a2a, 5, 0.25);
     }
   }
   telegraph({ entity, shape, duration, color, follow } = {}) {
@@ -247,8 +257,9 @@ export class FX {
     if (proj.visual) return proj.visual;
     if (proj.kind === 'wave' || proj.width > 0) return null;
     const el = proj.element || proj.hit?.element || 'physical'; const enemy = proj.team === 'enemy';
-    if (el === 'ember') return enemy ? 'ember_orb' : 'ember_bolt'; if (el === 'void') return 'void_orb';
-    return enemy ? 'ember_orb' : 'arc_bolt';
+    if (enemy) return el === 'void' ? 'void_orb' : 'ember_orb';
+    if (el === 'ember') return 'player_ember_bolt'; if (el === 'void') return 'void_orb';
+    return el === 'arc' ? 'arc_bolt' : proj.kind === 'slug' ? 'player_slug' : 'player_bolt';
   }
   projectileSpawn({ proj } = {}) {
     if (!proj) return; const visual = this._visualFor(proj); if (!visual) return;
@@ -265,6 +276,54 @@ export class FX {
     this.flash(px, y, pz, big ? 1.6 : 0.75, big ? 0.13 : 0.08, vis.color, vis.core, 4, 2);
     this.sparks(px, y, pz, -vx, -vz, big ? 16 : 8, vis.particle, { speed: big ? 9 : 6, spread: big ? 3.1 : 1.2, life: 0.3 });
     if (big) { this.ring(px, pz, proj.aoe || 2, 0.35, vis.color, vis.core, 1.6, 0.85); this.light(px, 1, pz, vis.color, 6, 0.3); this.embers(px, 0.2, pz, 12, vis.particle, { radius: 0.8, height: 0.6, life: 0.7 }); }
+  }
+  // ---------------------------------------------------------------- guns (hybrid combat)
+  /**
+   * gun:fire {entity, weapon, muzzle:{x,y,z}, dir:{x,y?,z}, kind:'rifle'|'pistol'|'scatter'|'beam'|'cannon', element?,
+   *           range?, to?:{x,y,z} (hitscan end / beam end), pellets?, spread?, hit?:bool}
+   * Player = cyan/white (ember: cyan halo, molten core); enemy guns = orange-red.
+   */
+  gunFire({ entity, weapon, muzzle, dir, kind = 'rifle', element, range, to, pellets, spread, hit } = {}) {
+    const ep = posOf(entity); let dx = dir?.x ?? Math.sin(entity?.facing || 0), dz = dir?.z ?? Math.cos(entity?.facing || 0); const dy = dir?.y ?? 0;
+    const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    const m = _gm.set(muzzle?.x ?? (ep?.x ?? 0) + dx * 0.6, muzzle?.y ?? 1.25, muzzle?.z ?? (ep?.z ?? 0) + dz * 0.6);
+    const el = element || elementOfWeapon(weapon); const enemy = entity && !isPlayer(entity);
+    const glow = enemy ? '#ff5a2a' : '#3fe3ff', core = enemy ? '#ffd0a0' : el === 'ember' ? '#ffc890' : '#f0ffff';
+    const sp = enemy ? [1, 0.45, 0.2] : el === 'ember' ? [1, 0.62, 0.3] : [0.55, 0.92, 1];
+    const rot = this._screenAngle(m.x, m.y, m.z, dx, dz);
+    const muzzleFlash = (size, life) => {
+      this.flash(m.x, m.y, m.z, size, life, glow, core, 4, 1.6, rot);
+      const c = this.cards.slash.spawn(m.x + dx * size * 0.8, m.y, m.z + dz * size * 0.8, life * 1.2, size * 1.6, size * 0.5);
+      c.u.uRot.value = rot; c.u.uColor.value.set(glow); c.u.uColor2.value.set(core); c.u.uIntensity.value = 2.2; c.u.uParam.value = 0;
+    };
+    const shell = (n = 1) => { for (let i = 0; i < n; i++) { const sx = dz, sz = -dx; this.add.emit(m.x - dx * 0.3, m.y - 0.05, m.z - dz * 0.3, sx * (2 + frand()) - dx * 0.5, 2 + frand(), sz * (2 + frand()) - dz * 0.5, 0.9, 0.7, 0.4, 0.9, 0.45, 0.07, KIND.SHARD, 12, 0.5, 0.01, frand()); } };
+    if (kind === 'beam') {
+      const len = range ?? 12; const end = to ? _gb.set(to.x, to.y ?? m.y, to.z) : _gb.set(m.x + dx * len, m.y + dy * len, m.z + dz * len);
+      this.guns.beam(entity, m, end, { color: glow, core, width: enemy ? 0.2 : 0.15 });
+      if (this.time - (entity?._fxBeamT ?? -1) > 0.05) { if (entity) entity._fxBeamT = this.time; this.flash(m.x, m.y, m.z, 0.3, 0.06, glow, core, 6, 1.4, frand() * 3); this.sparks(end.x, end.y, end.z, -dx, -dz, 3, sp, { speed: 5, spread: 1.4, life: 0.2, size: 0.13 }); }
+      return;
+    }
+    if (kind === 'scatter') {
+      const n = pellets ?? 7, spr = spread ?? 0.22, len = range ?? 9;
+      for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * 2 * spr + (frand() - 0.5) * spr * 0.3; const c = Math.cos(a), s2 = Math.sin(a); const ex = dx * c + dz * s2, ez = -dx * s2 + dz * c; const l = len * (0.8 + frand() * 0.25);
+        this.guns.tracer(m, _gb.set(m.x + ex * l, m.y, m.z + ez * l), { color: glow, core, width: 0.035, life: 0.09, travel: 0.04, intensity: 2.0 }); }
+      muzzleFlash(0.5, 0.06); shell(2); this.sparks(m.x, m.y, m.z, dx, dz, 6, sp, { speed: 9, spread: 0.5, life: 0.18, size: 0.13 });
+      this.dustPuff(m.x + dx * 0.4, m.z + dz * 0.4, 2, { r: 0.6, g: 0.7, b: 0.75, alpha: 0.18, size: 0.3, dirx: dx * 1.5, dirz: dz * 1.5 });
+      return;
+    }
+    if (kind === 'cannon' || kind === 'launcher') { muzzleFlash(0.6, 0.08); this.ventPuff(entity, 3); this.light(m.x, m.y, m.z, glow, 4, 0.12); return; }
+    // hitscan rifle / pistol
+    const len = range ?? 18; const end = to ? _gb.set(to.x, to.y ?? m.y, to.z) : _gb.set(m.x + dx * len, m.y + dy * len, m.z + dz * len);
+    const pistol = kind === 'pistol';
+    this.guns.tracer(m, end, { color: glow, core, width: pistol ? 0.04 : 0.055, life: pistol ? 0.08 : 0.11, travel: Math.min(0.06, end.distanceTo(m) / 400) });
+    muzzleFlash(pistol ? 0.26 : 0.36, 0.05); if (!pistol || frand() < 0.5) shell(1);
+    if (to || hit) this.sparks(end.x, end.y, end.z, -dx, -dz, 4, sp, { speed: 6, spread: 1.2, life: 0.18, size: 0.13 });
+  }
+  /** Heat vent: light steam + motes from the shoulders/back (overheat, reload, cannon shots). */
+  ventPuff(entity, n = 4, hot = false) {
+    const p = posOf(entity); if (!p) return; const f = entity.facing || 0; const bx = p.x - Math.sin(f) * 0.3, bz = p.z - Math.cos(f) * 0.3;
+    for (let i = 0; i < Math.round(n * this.k); i++) this.dust.emit(bx + (frand() - 0.5) * 0.5, 1.4 + frand() * 0.2, bz + (frand() - 0.5) * 0.5, (frand() - 0.5) * 0.6, 1.2 + frand(), (frand() - 0.5) * 0.6, 0.72, 0.86, 0.95, hot ? 0.3 : 0.22, 0.7, 0.28, KIND.DUST, -0.3, 2.0, 0, frand());
+    this.sparks(bx, 1.5, bz, -Math.sin(f), -Math.cos(f), hot ? 6 : 3, hot ? [1, 0.6, 0.3] : [0.55, 0.92, 1], { speed: 2.5, spread: 1.2, up: 1.2, life: 0.3, size: 0.1, gravity: 2 });
   }
   statusApply({ target, id, duration } = {}) {
     if (!target || !id) return; const key = String(id).toLowerCase();
@@ -299,10 +358,10 @@ export class FX {
   death({ entity } = {}) {
     const p = posOf(entity); if (!p) return; const boss = entity?.kind === 'boss'; const h = heightOf(entity);
     const enemyRGB = isPlayer(entity) ? [0.3, 0.85, 1.0] : [1.0, 0.45, 0.12];
-    this.embers(p.x, 0.15, p.z, boss ? 90 : 34, enemyRGB, { radius: (entity.radius || 0.45) * (boss ? 1.4 : 1), height: h * 0.9, rise: boss ? 2.8 : 1.9, life: boss ? 1.8 : 1.25, burst: 0.6, size: boss ? 0.2 : 0.14 });
-    const sc = this.cards.scorch.spawn(p.x, 0.028, p.z, boss ? 2.2 : 1.2, boss ? 3.2 : 1.1, boss ? 3.2 : 1.1);
+    this.embers(p.x, 0.15, p.z, boss ? 90 : 26, enemyRGB, { radius: (entity.radius || 0.45) * (boss ? 1.4 : 1), height: h * 0.9, rise: boss ? 2.8 : 3.0, life: boss ? 1.4 : 0.34, burst: 0.6, size: boss ? 0.2 : 0.13 });
+    const sc = this.cards.scorch.spawn(p.x, 0.028, p.z, boss ? 2.2 : 0.6, boss ? 3.2 : 1.0, boss ? 3.2 : 1.0);
     sc.u.uColor.value.set('#ff8a2a'); sc.u.uColor2.value.set('#3a0a04'); sc.u.uIntensity.value = 1.6; sc.u.uSeed.value = frand(); sc.u.uAlpha.value = 0.85;
-    this.light(p.x, 1.0, p.z, isPlayer(entity) ? 0x3fe3ff : 0xff6a1a, boss ? 10 : 5, boss ? 0.7 : 0.4, boss ? 12 : 7);
+    this.light(p.x, 1.0, p.z, isPlayer(entity) ? 0x3fe3ff : 0xff6a1a, boss ? 10 : 4, boss ? 0.7 : 0.3, boss ? 12 : 7);
     if (boss) { this.ring(p.x, p.z, 6, 0.6, '#ff7a1a', '#ffd9a8', 1.4, 0.9); if (this.settings?.get?.('flashes') !== false) this.ctx.gfx?.screenFlash?.('#ffd9a8', 0.2); }
   }
   bossPhase({ boss } = {}) {
@@ -326,13 +385,17 @@ export class FX {
     on('status:apply', (p) => this.statusApply(p));
     on('death', (p) => { this.death(p); this.telegraphs.cancel(p.entity); });
     on('boss:phase', (p) => this.bossPhase(p));
+    on('gun:fire', (p) => this.gunFire(p));
+    on('gun:beam:stop', (p) => this.guns.stopBeam(p.entity));
+    on('gun:overheat', (p) => this.ventPuff(p.entity, 8, true));
+    on('gun:reload', (p) => this.ventPuff(p.entity, 3));
     on('fixedTick', () => { this._ticks++; });
     on('scene:leaving', () => this.clear());
     on('scene:entered', () => { if (typeof window !== 'undefined' && window.__game && !window.__game.fx) window.__game.fx = this; const sc = this.ctx.scenes?.current?.scene; if (sc && this.root.parent !== sc) { this.scene = null; this.attachToScene(sc); } });
   }
   dispose() {
     this._unsub.forEach((f) => f()); this._unsub = []; this.detach();
-    this.add.dispose(); this.dust.dispose(); for (const k in this.cards) this.cards[k].dispose(); this.trails.dispose(); this.telegraphs.dispose(); this.projectiles.dispose(); this.numbers.dispose();
+    this.add.dispose(); this.dust.dispose(); for (const k in this.cards) this.cards[k].dispose(); this.trails.dispose(); this.telegraphs.dispose(); this.projectiles.dispose(); this.guns.dispose(); this.numbers.dispose();
     this.driver.geometry.dispose(); this.driver.material.dispose();
   }
   /** Repeatable visuals for captures/tests. */

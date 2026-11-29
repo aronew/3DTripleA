@@ -8,6 +8,10 @@ export const PROJ_VISUALS = {
   arc_bolt: { color: '#3fe3ff', core: '#eaffff', size: 0.34, trail: 0.14, intensity: 3.2, particle: [0.3, 0.85, 1] },
   void_orb: { color: '#9b4dff', core: '#f0d8ff', size: 0.4, trail: 0.2, intensity: 2.6, particle: [0.6, 0.3, 1] },
   ember_bolt: { color: '#ff7a1a', core: '#fff0d0', size: 0.3, trail: 0.12, intensity: 3.0, particle: [1, 0.5, 0.1] },
+  // player rounds: cyan read; ember variant keeps a cyan halo around a molten core
+  player_bolt: { color: '#3fe3ff', core: '#f0ffff', size: 0.28, trail: 0.1, intensity: 2.8, particle: [0.45, 0.9, 1] },
+  player_ember_bolt: { color: '#3fe3ff', core: '#ffc890', size: 0.3, trail: 0.11, intensity: 2.8, particle: [1, 0.6, 0.25] },
+  player_slug: { color: '#7fefff', core: '#ffffff', size: 0.36, trail: 0.16, intensity: 3.0, particle: [0.6, 0.95, 1] },
 };
 
 const TVERT = /* glsl */ `

@@ -70,12 +70,62 @@ function pistolParts() {
   return P;
 }
 
+// ---- primary guns (two-handed). Frame: origin = pistol grip, barrel +Z, top +Y; vertical foregrip at grip2v.
+function rifleParts() {
+  const P = { ironDark: [], iron: [], bronze: [], bronzeDark: [], leatherDark: [], glowOrange: [], obsidian: [] };
+  P.leatherDark.push(xf(bbox(0.04, 0.13, 0.055, 0.014), [0, -0.04, -0.01], [-16, 0, 0]));
+  P.ironDark.push(xf(bbox(0.07, 0.1, 0.46, 0.02), [0, 0.07, 0.08]));                       // receiver
+  P.bronzeDark.push(xf(bbox(0.05, 0.11, 0.3, 0.02), [0, 0.04, -0.3], [6, 0, 0]));          // stock
+  P.bronze.push(xf(bbox(0.06, 0.13, 0.04, 0.012), [0, 0.03, -0.46], [6, 0, 0]));           // butt plate
+  P.iron.push(xf(cyl(0.022, 0.026, 0.62, 8), [0, 0.09, 0.6], [90, 0, 0]));                 // barrel
+  P.bronze.push(xf(cyl(0.034, 0.034, 0.06, 8), [0, 0.09, 0.9], [90, 0, 0]));               // muzzle brake
+  P.obsidian.push(xf(bbox(0.052, 0.03, 0.5, 0.01), [0, 0.135, 0.45]));                     // top rail
+  P.ironDark.push(xf(bbox(0.03, 0.05, 0.1, 0.01), [0, 0.165, 0.02]));                      // sight
+  for (const z of [0.12, 0.2, 0.28]) P.glowOrange.push(xf(bbox(0.074, 0.03, 0.035, 0.006), [0, 0.07, z])); // molten core slots
+  P.glowOrange.push(xf(cyl(0.028, 0.028, 0.32, 8), [0, 0.09, 0.62], [90, 0, 0], [1.05, 1, 0.2]));  // core line under barrel shroud
+  P.ironDark.push(xf(bbox(0.05, 0.05, 0.36, 0.012), [0, 0.06, 0.5]));                      // shroud
+  P.leatherDark.push(xf(bbox(0.035, 0.12, 0.045, 0.012), [0, -0.02, 0.4]));                // vertical foregrip
+  P.bronze.push(xf(bbox(0.012, 0.03, 0.06, 0.004), [0, 0.0, 0.04]));
+  return P;
+}
+function cannonParts() {
+  const P = { ironDark: [], iron: [], bronze: [], bronzeDark: [], leatherDark: [], glowOrange: [], obsidian: [] };
+  P.leatherDark.push(xf(bbox(0.045, 0.13, 0.06, 0.015), [0, -0.04, -0.01], [-16, 0, 0]));
+  P.obsidian.push(xf(bbox(0.12, 0.14, 0.34, 0.03), [0, 0.09, 0.07]));                      // heavy body
+  P.bronze.push(xf(cyl(0.085, 0.085, 0.16, 10), [0, 0.1, 0.06], [0, 0, 90]));              // drum (axis X)
+  P.glowOrange.push(xf(cyl(0.05, 0.05, 0.17, 10), [0, 0.1, 0.06], [0, 0, 90]));
+  P.iron.push(xf(cyl(0.06, 0.055, 0.3, 10), [0, 0.1, 0.36], [90, 0, 0]));                  // stubby wide barrel
+  P.bronzeDark.push(xf(cyl(0.075, 0.075, 0.05, 10), [0, 0.1, 0.5], [90, 0, 0]));
+  P.glowOrange.push(xf(cyl(0.042, 0.042, 0.01, 10), [0, 0.1, 0.526], [90, 0, 0]));
+  P.bronzeDark.push(xf(bbox(0.06, 0.06, 0.12, 0.015), [0, 0.0, 0.3]));                     // pump slide
+  P.leatherDark.push(xf(bbox(0.04, 0.1, 0.05, 0.012), [0, -0.045, 0.3]));                  // pump grip
+  P.bronzeDark.push(xf(bbox(0.06, 0.1, 0.18, 0.02), [0, 0.04, -0.18], [8, 0, 0]));         // short stock
+  for (const x of [-0.062, 0.062]) P.glowOrange.push(xf(bbox(0.006, 0.02, 0.18, 0.004), [x, 0.12, 0.08]));
+  return P;
+}
+function beamParts() {
+  const P = { ironDark: [], iron: [], bronze: [], obsidian: [], leatherDark: [], glowVoid: [] };
+  P.leatherDark.push(xf(bbox(0.04, 0.13, 0.055, 0.014), [0, -0.04, -0.01], [-16, 0, 0]));
+  P.obsidian.push(xf(bbox(0.09, 0.12, 0.4, 0.025), [0, 0.08, 0.05]));
+  P.glowVoid.push(xf(cyl(0.045, 0.045, 0.22, 8), [0, 0.09, 0.08], [90, 0, 0]));           // void cell (visible through slots)
+  for (const z of [-0.02, 0.06, 0.14]) P.iron.push(xf(bbox(0.1, 0.13, 0.025, 0.008), [0, 0.08, z]));
+  for (const x of [-0.04, 0.04]) { P.bronze.push(xf(bbox(0.02, 0.03, 0.55, 0.008), [x, 0.1, 0.48])); P.glowVoid.push(xf(bbox(0.006, 0.01, 0.45, 0.002), [x * 0.7, 0.1, 0.5])); } // twin rails
+  P.glowVoid.push(xf(new THREE.OctahedronGeometry(0.035, 0), [0, 0.1, 0.76], [0, 0, 0], [1, 1, 1.6]));
+  P.iron.push(xf(torus(0.05, 0.01, 4, 12), [0, 0.1, 0.7]));
+  P.leatherDark.push(xf(bbox(0.035, 0.11, 0.045, 0.012), [0, -0.02, 0.3]));
+  P.obsidian.push(xf(bbox(0.05, 0.09, 0.2, 0.02), [0, 0.05, -0.22], [6, 0, 0]));
+  return P;
+}
+
 const DEFS = {
   ember_glaive: { kind: 'glaive', parts: glaiveParts, length: 2.0, grip2: 0.34, tip: [0, 1.98, 0.02], base: [0, 1.25, 0.05] },
   riftbreaker_hammer: { kind: 'hammer', parts: hammerParts, length: 1.6, grip2: 0.4, tip: [0, 1.2, 0.36], base: [0, 1.2, -0.36] },
+  ember_rifle: { kind: 'gun', parts: rifleParts, length: 1.0, grip2v: [0, -0.02, 0.4], tip: [0, 0.09, 0.93], base: [0, 0.09, 0.1], muzzle: [0, 0.09, 0.95] },
+  scatter_cannon: { kind: 'gun', parts: cannonParts, length: 0.75, grip2v: [0, -0.045, 0.3], tip: [0, 0.1, 0.53], base: [0, 0.1, 0.1], muzzle: [0, 0.1, 0.55] },
+  void_lance_beam: { kind: 'gun', parts: beamParts, length: 0.95, grip2v: [0, -0.02, 0.3], tip: [0, 0.1, 0.8], base: [0, 0.1, 0.1], muzzle: [0, 0.1, 0.82] },
   arc_pistol: { kind: 'pistol', parts: pistolParts, length: 0.3, grip2: 0, tip: [0, 0.07, 0.31], base: [0, 0.07, 0], muzzle: [0, 0.07, 0.31] },
 };
-const ALIAS = { glaive: 'ember_glaive', hammer: 'riftbreaker_hammer', pistol: 'arc_pistol' };
+const ALIAS = { glaive: 'ember_glaive', hammer: 'riftbreaker_hammer', pistol: 'arc_pistol', rifle: 'ember_rifle', scatter: 'scatter_cannon', cannon: 'scatter_cannon', shotgun: 'scatter_cannon', beam: 'void_lance_beam', void_beam: 'void_lance_beam', lance_beam: 'void_lance_beam' };
 
 /**
  * @param {'ember_glaive'|'riftbreaker_hammer'|'arc_pistol'|'glaive'|'hammer'|'pistol'} id
@@ -89,7 +139,7 @@ export function createWeaponModel(id = 'ember_glaive') {
   for (const m of proto.children) { const c = new THREE.Mesh(m.geometry, m.material); c.name = m.name; c.castShadow = true; g.add(c); }
   const sockets = {};
   for (const s of ['tip', 'base', 'muzzle']) if (d[s]) { const o = new THREE.Object3D(); o.name = 'wsock_' + s; o.position.set(...d[s]); g.add(o); sockets[s] = o; }
-  Object.assign(g.userData, { weaponKind: d.kind, weaponId: key, length: d.length, grip2: d.grip2, sockets, tris: proto.userData.tris, sharedGeometry: true });
+  Object.assign(g.userData, { weaponKind: d.kind, weaponId: key, length: d.length, grip2: d.grip2, grip2v: d.grip2v, sockets, tris: proto.userData.tris, sharedGeometry: true });
   return g;
 }
 export const WEAPON_IDS = Object.keys(DEFS);

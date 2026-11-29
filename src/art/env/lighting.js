@@ -24,6 +24,30 @@ function buildEnvScene(theme) {
 
 const envCache = new Map(); // theme.id -> {rt, renderer}
 
+/** Procedural PMREM environment for metal/gloss reflections (cached per theme). Use directly in scenes that build their own
+ *  lights (e.g. dungeon): applyEnvironment(scene, theme, renderer). Returns the env texture. */
+export function getEnvironmentMap(theme, renderer) {
+  let e = envCache.get(theme.id);
+  if (!e || e.renderer !== renderer) {
+    const pm = new THREE.PMREMGenerator(renderer); const es = buildEnvScene(theme);
+    e = { rt: pm.fromScene(es, 0.04), renderer }; pm.dispose();
+    es.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    envCache.set(theme.id, e);
+  }
+  return e.rt.texture;
+}
+export function applyEnvironment(scene, theme, renderer) {
+  if (!renderer) return null; const t = getEnvironmentMap(theme, renderer);
+  scene.environment = t; scene.environmentIntensity = theme.lights?.env?.intensity ?? 0.6; return t;
+}
+
+/** Adds the theme's cool rim + fill directionals to a scene that builds its own key/hemi (no shadows). Returns the group. */
+export function addRimAndFill(scene, theme) {
+  const Lt = theme.lights || {}; const g = new THREE.Group(); g.name = 'rimFill';
+  for (const L of [Lt.rim, Lt.fill]) { if (!L) continue; const d = new THREE.DirectionalLight(new THREE.Color(L.color), L.intensity); d.position.set(...L.dir).multiplyScalar(30); g.add(d, d.target); }
+  scene.add(g); return g;
+}
+
 /** Picks up to `max` practical light specs, best priority first, then spread out spatially. */
 export function selectPracticals(markers, max = MAX_PRACTICALS) {
   const sorted = [...markers].sort((a, b) => (b.spec.priority ?? 1) - (a.spec.priority ?? 1) || (b.spec.intensity ?? 0) - (a.spec.intensity ?? 0));
@@ -52,19 +76,12 @@ export function applyLighting(scene, theme, opts = {}) {
   key.shadow.bias = -0.0005; key.shadow.normalBias = 0.035; key.shadow.radius = 2;
   group.add(key); group.add(key.target);
 
+  // cool back-rim (character silhouette separation from the dark floor) + cool side fill opposite the warm key
   const rim = new THREE.DirectionalLight(new THREE.Color(Lt.rim.color), Lt.rim.intensity); rim.position.set(...Lt.rim.dir).multiplyScalar(30); group.add(rim); group.add(rim.target);
+  let fill = null; if (Lt.fill) { fill = new THREE.DirectionalLight(new THREE.Color(Lt.fill.color), Lt.fill.intensity); fill.position.set(...Lt.fill.dir).multiplyScalar(30); group.add(fill); group.add(fill.target); }
 
   // environment (PMREM of a procedural room), cached per theme+renderer
-  if (opts.renderer) {
-    let e = envCache.get(theme.id);
-    if (!e || e.renderer !== opts.renderer) {
-      const pm = new THREE.PMREMGenerator(opts.renderer); const es = buildEnvScene(theme);
-      e = { rt: pm.fromScene(es, 0.04), renderer: opts.renderer }; pm.dispose();
-      es.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
-      envCache.set(theme.id, e);
-    }
-    scene.environment = e.rt.texture; scene.environmentIntensity = Lt.env.intensity;
-  }
+  if (opts.renderer) applyEnvironment(scene, theme, opts.renderer);
 
   // practicals
   const markers = []; scene.updateMatrixWorld(true);
@@ -94,7 +111,7 @@ export function applyLighting(scene, theme, opts = {}) {
     for (const l of lights) if (l.userData.flicker) { const p = l.userData.phase; l.intensity = l.userData.base * (0.86 + 0.08 * Math.sin(time * 11.3 + p) + 0.06 * Math.sin(time * 23.7 + p * 2.1)); }
   }
   function dispose() { group.removeFromParent(); key.shadow.map?.dispose(); scene.environment = null; delete scene.userData.lighting; }
-  const handle = { group, key, rim, hemi, lights, markers, updateShadowFollow, update, dispose };
+  const handle = { group, key, rim, fill, hemi, lights, markers, updateShadowFollow, update, dispose };
   scene.userData.lighting = handle;
   return handle;
 }

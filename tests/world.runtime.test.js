@@ -27,7 +27,7 @@ describe('collision from layout', () => {
 describe('buildDungeon (node, fallback materials)', () => {
   for (const planet of PLANET_IDS) it(`${planet}: builds, locks/unlocks doors, breaks secret walls, disposes`, () => {
     const L = gen(11, planet, 2); const b = buildDungeon(L, {}, {});
-    expect(b.group.children.length).toBe(L.rooms.length + 1);
+    expect(b.group.children.length).toBe(L.rooms.length + 2); // rooms + lights + abyss
     expect(b.lights.lights.length).toBeLessThanOrEqual(MAX_POOL_LIGHTS);
     // every combat room has gates on all its doors; locking makes door cells solid
     const room = L.rooms.find((r) => r.type === 'combat' && r.onMain);

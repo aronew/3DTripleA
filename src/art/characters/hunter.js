@@ -7,7 +7,7 @@ import { createWeaponModel } from './weapons.js';
 
 const D2R = Math.PI / 180;
 // back V-split of the cloak hem (angle a from +Z; back centre = +-PI) so the stride reads below it
-const hemNotch = (a) => { const d = Math.PI - Math.abs(a); return 0.2 * Math.max(0, 1 - d / 0.42); };
+const hemNotch = (a) => { const d = Math.PI - Math.abs(a); const k = Math.max(0, 1 - d / 0.38); return 0.15 * k * k * (3 - 2 * k); };
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export const HUNTER_P = { ankleY: 0.085, shin: 0.42, thigh: 0.43, hipW: 0.1, spine: 0.15, chest: 0.22, neck: 0.09, head: 0.1, shoulderW: 0.2, shoulderDrop: 0.05, upperArm: 0.29, foreArm: 0.26 };
@@ -90,8 +90,8 @@ function buildHunter(sb, skel) {
     sb.add(xf(g, [0, 1.655, 0.0]), 'cloak', 'head', { weights: (q) => { const w = sm(1.56, 1.46, q.y); return [['head', 1 - w], ['chest', w]]; } });
   }
   // thick cyan trim around the hood opening
-  { const pts = []; for (let k = 0; k <= 12; k++) { const th = -2.35 + (k / 12) * 4.7; pts.push([Math.sin(th) * 0.12, 1.665 + Math.cos(th) * 0.15, 0.105 + (1 - Math.cos(th)) * 0.03]); }
-    sb.add(strip(pts, 0.03, 0.012), 'runeCyan', 'head', { uv: false }); }
+  { const pts = []; for (let k = 0; k <= 12; k++) { const th = -2.35 + (k / 12) * 4.7; pts.push([Math.sin(th) * 0.088, 1.63 + Math.cos(th) * 0.09, 0.13 - (1 - Math.cos(th)) * 0.01]); }
+    sb.add(strip(pts, 0.026, 0.012), 'runeCyan', 'head', { uv: false }); }
   // --- arms
   for (const s of ['l', 'r']) {
     const sx = s === 'l' ? 1 : -1; const ua = B['upperarm_' + s], fa = B['forearm_' + s], hd = B['hand_' + s];
@@ -153,9 +153,9 @@ function buildHunter(sb, skel) {
     };
     sb.add(g, 'cloak', 'chest', { weights: cloakW });
     const hem = [];
-    for (let k = 0; k <= 32; k++) { const a = phi0 + (k / 32) * phiL; const r = 0.545, yy = 0.66 + hemNotch(Math.atan2(Math.sin(a), Math.cos(a))); hem.push([Math.sin(a) * (r + 0.006), yy, Math.cos(a) * (r + 0.006) * 0.78 - 0.04]); }
+    for (let k = 0; k <= 48; k++) { const a = phi0 + (k / 48) * phiL; const r = 0.545, yy = 0.66 + hemNotch(Math.atan2(Math.sin(a), Math.cos(a))); hem.push([Math.sin(a) * (r + 0.006), yy, Math.cos(a) * (r + 0.006) * 0.78 - 0.04]); }
     sb.add(strip(hem, 0.07, 0.01), 'runeCyan', 'chest', { uv: false, weights: cloakW });
-    const hem2 = hem.map(([x, yy, z]) => [x * 0.86, 0.95, (z + 0.04) * 0.86 - 0.04]);
+    const hem2 = hem.filter((_, i) => i % 2 === 0).map(([x, yy, z]) => [x * 0.745, 0.95, (z + 0.04) * 0.745 - 0.04]);
     sb.add(strip(hem2, 0.03, 0.008), 'runeCyan', 'chest', { uv: false, weights: cloakW });
     // back rune: vertical glyph line + chevron down the cloak centre (reads from behind at gameplay distance)
     const backZ = (y) => { const r = y > 1.22 ? 0.33 : y > 0.98 ? 0.4 - (y - 0.98) * 0.29 : 0.47 - (y - 0.78) * 0.35; return -r * 0.78 - 0.04 - 0.008; };
@@ -165,7 +165,7 @@ function buildHunter(sb, skel) {
     // crimson sash tail riding the back cloak (chain parented to cloakB0)
     {
       const y0 = 1.4, len = 0.66; const tail = extrude([[-0.06, 0], [0.06, 0], [0.055, -len], [0, -len - 0.08], [-0.055, -len]], 0.012, 0.004);
-      const tp = tail.attributes.position; for (let i = 0; i < tp.count; i++) { const yy = y0 + tp.getY(i); tp.setXYZ(i, 0.12 + tp.getX(i) + (y0 - yy) * 0.07, yy, backZ(Math.max(0.62, yy)) - 0.03 + tp.getZ(i)); }
+      const tp = tail.attributes.position; for (let i = 0; i < tp.count; i++) { const yy = y0 + tp.getY(i); tp.setXYZ(i, 0.12 + tp.getX(i) + (y0 - yy) * 0.07, yy, backZ(Math.max(0.62, yy)) - 0.012 + tp.getZ(i)); }
       tail.computeVertexNormals();
       sb.add(tail, 'sash', 'chest', { weights: (p) => { const h = (1.4 - p.y) / 0.21; return h < 0.2 ? [['cloakB0', 1]] : h < 1 ? [['cloakB0', 1 - h], ['sash0', h]] : h < 2 ? [['sash0', 2 - h], ['sash1', h - 1]] : h < 3 ? [['sash1', 3 - h], ['sash2', h - 2]] : [['sash2', 1]]; } });
     }
@@ -185,6 +185,10 @@ const STANCE = {
 };
 const RUN = { hips: [0, 0, 0], spine: [10, 0, 0], chest: [6, 0, 0], neck: [-8, 0, 0], head: [-6, 0, 0], upperarm_l: [0, 0, 12], forearm_l: [-40, 0, 0], pelvis: [0, -0.07, 0], w: [-78, 0.3, 1.24, 60, -55, 0], lh: 0 };
 
+// two-handed gun poses (weapon frame: barrel +Z; pitch>0 dips the muzzle)
+const GUN_READY = { w: [-28, 0.3, 1.08, 28, 22, 0], lh: 1, chest: [4, 10, 0], spine: [4, 4, 0], hips: [0, -8, 0], head: [-2, -6, 0] };
+const GUN_AIM = { w: [-14, 0.36, 1.33, 14, 0, 0], lh: 1, chest: [-2, 18, 0], spine: [2, 6, 0], neck: [4, -10, 0], head: [6, -10, 6] };
+const GUN_BASE = Object.assign({}, STANCE, GUN_READY);
 const GL = 'glaive';
 const CLIPS = {
   // ---------------- glaive light 1: right-to-left sweep
@@ -303,6 +307,24 @@ const CLIPS = {
       { t: 1, e: 'io', ...pick(STANCE, ['chest', 'neck', 'head', 'upperarm_l', 'forearm_l', 'hand_l', 'lh', 'w']), aux: [0, 0, 0, 0] },
     ],
   },
+  // ---------------- primary guns (upper-body layers so legs keep running); aim twist from state.aimLocal
+  gun_aim: { upper: true, base: GUN_BASE, fadeIn: 0.06, keys: [{ t: 0, ...GUN_AIM }, { t: 1, ...GUN_AIM }] },
+  gun_fire: { upper: true, base: GUN_BASE, phases: [0.1, 0.25], fadeIn: 0.04, keys: [
+    { t: 0, ...GUN_AIM },
+    { t: 0.1, e: 'io', ...GUN_AIM },
+    { t: 0.16, e: 'snap', w: [-14, 0.28, 1.38, 14, -14, 0], chest: [-8, 18, 0], head: [0, -10, 6], clav_r: [0, 0, 6] },
+    { t: 0.45, e: 'out', ...GUN_AIM, clav_r: [0, 0, 0] },
+    { t: 1, e: 'io', ...GUN_AIM },
+  ] },
+  gun_reload: { upper: true, base: GUN_BASE, phases: [0.55, 0.65], keys: [
+    { t: 0, ...GUN_READY },
+    { t: 0.18, e: 'out', w: [-30, 0.3, 1.18, 30, 30, 50], lh: 0, upperarm_l: [10, 0, 30], forearm_l: [-70, 0, 0], chest: [8, 14, 0], head: [16, -14, 0] },
+    { t: 0.38, e: 'io', upperarm_l: [24, 0, 26], forearm_l: [-40, 0, 0] },
+    { t: 0.55, e: 'in', w: [-30, 0.3, 1.2, 30, 26, 50], lh: 0.6, upperarm_l: [-30, 0, 20], forearm_l: [-90, 0, 0] },
+    { t: 0.62, e: 'snap', w: [-30, 0.31, 1.24, 30, 18, 40], lh: 1 },
+    { t: 0.85, e: 'out', ...GUN_READY },
+    { t: 1, e: 'io', ...GUN_READY },
+  ] },
   // ---------------- hammer set (auto-selected when the melee weapon is a hammer)
   hammer_light1: { // diagonal overhead smash
     phases: [0.35, 0.52], keys: [
@@ -355,8 +377,9 @@ export function createHunter(opts = {}) {
   const { defs } = hunterDefs();
   const rig = new HumanoidRig({
     defs, height: 1.8, radius: 0.4, build: buildHunter, poseBones: POSE_BONES, stance: STANCE, run: RUN, runSpeed: 6.5,
-    clips: CLIPS, aliases: { heavy_charge: 'heavy', heavy_release: 'heavy', charge: 'heavy', hammer_special: 'special', glaive_light1: 'light1', glaive_light2: 'light2', glaive_light3: 'light3', glaive_heavy: 'heavy' },
+    clips: CLIPS, aliases: { fire: 'gun_fire', shoot: 'gun_fire', aim: 'gun_aim', reload: 'gun_reload', heavy_charge: 'heavy', heavy_release: 'heavy', charge: 'heavy', hammer_special: 'special', glaive_light1: 'light1', glaive_light2: 'light2', glaive_light3: 'light3', glaive_heavy: 'heavy' },
     extraClipNames: ['turn', 'start', 'stop', 'strafe'],
+    kindPoses: { gun: { stance: GUN_READY, run: { w: [-36, 0.28, 1.1, 36, 30, 0], lh: 1, chest: [4, 6, 0] } } },
     gait: { lift: 0.24, stanceW: 0.13, maxContact: 0.8, cycle: [1.1, 0.62], bob: 0.06 },
     armSwing: 0.95, twist: 2.0,
     weapon: { gripOffset: 0.085, lhGrip: 0.34 },
@@ -375,7 +398,7 @@ export function createHunter(opts = {}) {
       { name: 'cloakR', bones: ['cloakR0', 'cloakR1', 'cloakR2'], out: [-0.8, -0.6], k: 75, c: 9, drag: 0.05, inertia: 0.05, flare: 0.06, flareTurn: 0.1, wind: 0.04, phase: 2.1 },
       { name: 'tabF', bones: ['tabF0', 'tabF1'], out: [0, 1], k: 110, c: 12, drag: 0.05, inertia: 0.03, flare: 0, wind: 0.02, phase: 0.7, max: [0.8, 0.5] },
       { name: 'tabB', bones: ['tabB0', 'tabB1'], out: [0, -1], k: 110, c: 12, drag: 0.06, inertia: 0.03, flare: 0, wind: 0.02, phase: 1.9 },
-      { name: 'sash', bones: ['sash0', 'sash1', 'sash2'], out: [0, -1], k: 55, c: 6, drag: 0.07, inertia: 0.07, flare: 0.03, wind: 0.06, phase: 2.7, min: [0, -0.6] },
+      { name: 'sash', bones: ['sash0', 'sash1', 'sash2'], out: [0, -1], k: 90, c: 9, drag: 0.015, inertia: 0.03, flare: 0.0, wind: 0.05, phase: 2.7, min: [0, -0.4], max: [0.35, 0.4] },
     ],
     constrain: constrainCloth,
     init(r) {

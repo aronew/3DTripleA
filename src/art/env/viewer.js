@@ -78,6 +78,13 @@ function buildKitShowcase() {
     [K.banner(theme, r, { top: 4, height: 2.8 }), 3, 2], [K.chain(theme, r, { length: 3, top: 4 }), 5, 3], [K.floorTile(theme, r, { variant: 'carved' }), 8, 3],
   ];
   for (const [o, x, z] of items) { o.position.set(x, 0, z); scene.add(o); }
+  // wall-face detail strip (for generated rooms): back wall + dressing + floor inlays/border
+  for (let x = -14; x <= 14; x += 4) { const w = K.wall(theme, r, { length: 4, height: 3 }); w.position.set(x, 0, -12.6); scene.add(w); }
+  const wf = K.wallFace(theme, r, { length: 16, height: 3 }); wf.position.set(-6, 0, -12.2); scene.add(wf);
+  const ap = K.archFrame(theme, r, {}); ap.position.set(6, 0, -12.2); scene.add(ap);
+  const al = K.alcove(theme, r, { light: true }); al.position.set(10, 0, -12.2); scene.add(al);
+  const inl = K.floorInlay(theme, r, { radius: 1.6, glow: true }); inl.position.set(-12, 0, 7); scene.add(inl);
+  for (let x = -15; x <= -9; x += 2) { const bd = K.border(theme, r, {}); bd.position.set(x, 0, 9.3); scene.add(bd); }
   // pit edge + molten channel demo
   for (let x = 9; x <= 15; x += 2) { const e = K.pitEdge(theme, r, {}); e.position.set(x, 0, 4.0); e.rotation.y = Math.PI; scene.add(e); }
   const lava = new THREE.Mesh(new THREE.PlaneGeometry(8, 6).rotateX(-Math.PI / 2), getThemeMaterials(theme).hazard); lava.position.set(12, -1.0, 7); scene.add(lava);

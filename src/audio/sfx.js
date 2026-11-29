@@ -75,6 +75,33 @@ export const SFX = {
   boss_phase: { peak: 0.9, reverb: 0.4, voices: 1, r: (sr, r) => { const a = SFX.explosion.r(sr, r); const b = new Float32Array(Math.round(2.0 * sr)); add(b, a, 0.8); const os = [new Osc(sr, 'saw'), new Osc(sr, 'saw')]; const lp = new Biquad('lp', 200, 1.5, sr); add(b, make(sr, 2.0, (t, i) => { if ((i & 31) === 0) lp.set(expInterp(150, 1600, Math.min(1, t / 1.8)), 1.5); return lp.p(os[0].p(55) + os[1].p(55.6)) * envAHR(t, 1.4, 0.3, 0.3) * 0.7; }), 1); return b; } },
   room_clear: { peak: 0.45, reverb: 0.4, voices: 1, r: (sr, r) => { const a = new Float32Array(Math.round(2.4 * sr)); [50, 57, 62, 66, 69].forEach((n, k) => { const o = new Osc(sr, 'tri'), o2 = new Osc(sr, 'sine'); add(a, make(sr, 2.2, (t) => (o.p(midi(n)) * 0.5 + o2.p(midi(n) * 2.003) * 0.2) * envAHR(t, 0.25 + k * 0.05, 0.6, 1.2)), 0.35, Math.round(k * 0.09 * sr)); }); return roomify(a, sr, 0.3, 1.3); } },
   loot_drop: { peak: 0.5, reverb: 0.3, voices: 2, r: (sr, r) => { const a = bell(sr, r, { dur: 0.6, f: 1046, partials: [[1, 0.8, 0.6], [2.71, 0.6, 0.4], [5.2, 0.4, 0.25]], decay: 0.3 }); const h = new Biquad('hp', 6000, 0.7, sr); return add(a, make(sr, 0.6, (t) => h.p(r() * 2 - 1) * envAHR(t, 0.05, 0.1, 0.4) * 0.3), 1, Math.round(0.04 * sr)); } },
+  // ---- guns (hybrid combat)
+  gun_rifle: { peak: 0.85, reverb: 0.18, voices: 5, r: (sr, r) => { // supersonic crack + chamber thump + slapback
+    const a = add(new Float32Array(Math.round(0.16 * sr)), click(sr, r, { dur: 0.05, hp: 1800, decay: 0.006 }), 1); add(a, thump(sr, r, { dur: 0.16, f0: 260, f1: 80, fall: 0.02, decay: 0.035, noise: 0.9, lp: 2200, drive: 2.5 }), 0.8);
+    const bp = new Biquad('bp', 1400, 0.8, sr); const tail = make(sr, 0.4, (t) => bp.p(r() * 2 - 1) * envAD(t, 0.002, 0.07) * 0.5);
+    const out = new Float32Array(Math.round(0.42 * sr)); add(out, a, 1); add(out, tail, 0.7); add(out, tail, 0.25, Math.round(0.07 * sr)); return out; } },
+  gun_pistol: { peak: 0.7, reverb: 0.12, voices: 5, r: (sr, r) => { const a = click(sr, r, { dur: 0.04, hp: 2500, decay: 0.004, tone: 0.3, toneF: 2800 }); const o = new Osc(sr, 'sine'), bp = new Biquad('bp', 2400, 1.2, sr);
+    const out = new Float32Array(Math.round(0.22 * sr)); add(out, a, 1); add(out, thump(sr, r, { dur: 0.12, f0: 340, f1: 120, fall: 0.015, decay: 0.03, noise: 0.7, lp: 3000 }), 0.6);
+    return add(out, make(sr, 0.18, (t) => (o.p(expInterp(2600, 700, t / 0.18)) * 0.5 + bp.p(r() * 2 - 1)) * envAD(t, 0.001, 0.035)), 0.5); } },
+  gun_scatter: { peak: 0.9, reverb: 0.25, voices: 3, r: (sr, r) => { // wide boom: sub thump + broadband blast + rattling tail
+    const lp = new Biquad('lp', 6000, 0.7, sr); const a = make(sr, 0.6, (t, i) => { if ((i & 31) === 0) lp.set(expInterp(7000, 400, Math.min(1, t / 0.3))); return softclip(lp.p(r() * 2 - 1) * 2.2) * envAD(t, 0.001, 0.08); });
+    add(a, thump(sr, r, { dur: 0.5, f0: 140, f1: 42, fall: 0.05, decay: 0.12, noise: 0.4, lp: 300, drive: 3 }), 0.9);
+    return add(a, crackle(sr, r, { dur: 0.4, rate: 120, decay: 0.12, hp: 3000, amp: 0.5 }), 1, Math.round(0.03 * sr)); } },
+  gun_cannon: { peak: 0.9, reverb: 0.3, voices: 2, r: (sr, r) => { const a = add(new Float32Array(Math.round(0.65 * sr)), SFX.proj_fire.r(sr, r), 1); return add(a, thump(sr, r, { dur: 0.6, f0: 110, f1: 36, fall: 0.08, decay: 0.16, noise: 0.5, lp: 260, drive: 3 }), 1); } },
+  beam_hum: { peak: 0.45, voices: 2, loop: true, r: (sr, r) => { // 1 s seamless loop: integer-Hz partials + 8 Hz flutter
+    const os = [new Osc(sr, 'saw'), new Osc(sr, 'saw'), new Osc(sr, 'sine'), new Osc(sr, 'sine')]; const bp = new Biquad('bp', 900, 0.9, sr);
+    const n = Math.round(sr); const b = new Float32Array(n); for (let i = 0; i < 2 * n; i++) { const t = i / sr; const fl = 0.7 + 0.3 * Math.sin(TAU * 8 * t); const y = bp.p(os[0].p(220) + os[1].p(221) * 0.8) * 0.6 * fl + os[2].p(110) * 0.35 + os[3].p(1760) * 0.05 * fl; if (i >= n) b[i - n] = y; }
+    return b; } }, // first second warms the filter so the kept second loops seamlessly (all partials are whole Hz)
+  beam_start: { peak: 0.6, reverb: 0.15, voices: 2, r: (sr, r) => { const o = new Osc(sr, 'saw'), bp = new Biquad('bp', 900, 2, sr); return add(make(sr, 0.3, (t, i) => { if ((i & 15) === 0) bp.set(expInterp(300, 2200, t / 0.3), 2); return bp.p(o.p(expInterp(110, 440, t / 0.3))) * envAHR(t, 0.02, 0.18, 0.1); }), click(sr, r, { dur: 0.03, hp: 3000 }), 0.7); } },
+  beam_stop: { peak: 0.5, reverb: 0.2, voices: 2, r: (sr, r) => { const o = new Osc(sr, 'saw'), lp = new Biquad('lp', 2000, 1.5, sr); return make(sr, 0.35, (t, i) => { if ((i & 15) === 0) lp.set(expInterp(2400, 200, t / 0.35), 1.5); return lp.p(o.p(expInterp(330, 70, t / 0.35))) * envAD(t, 0.003, 0.1); }); } },
+  gun_reload: { peak: 0.55, reverb: 0.12, voices: 2, r: (sr, r) => { // mag out (clack), slide (noise sweep), mag in + bolt (double clack)
+    const clack = (f) => add(add(new Float32Array(Math.round(0.12 * sr)), click(sr, r, { dur: 0.05, hp: 1500, decay: 0.005 }), 1), bell(sr, r, { dur: 0.12, f, partials: [[1, 0.6, 1], [2.3, 0.5, 0.6], [4.1, 0.3, 0.4]], decay: 0.03 }), 0.6);
+    const out = new Float32Array(Math.round(0.75 * sr)); add(out, clack(900), 1); const bp = new Biquad('bp', 3000, 1.5, sr);
+    add(out, make(sr, 0.18, (t, i) => { if ((i & 15) === 0) bp.set(expInterp(2000, 5000, t / 0.18), 1.5); return bp.p(r() * 2 - 1) * Math.sin(Math.PI * t / 0.18) * 0.4; }), 1, Math.round(0.15 * sr));
+    add(out, clack(1200), 1, Math.round(0.42 * sr)); add(out, clack(700), 0.9, Math.round(0.55 * sr)); return out; } },
+  gun_overheat: { peak: 0.6, reverb: 0.2, voices: 1, r: (sr, r) => { const hp = new Biquad('hp', 2500, 0.7, sr); const a = make(sr, 1.0, (t) => hp.p(r() * 2 - 1) * envAHR(t, 0.05, 0.35, 0.5) * 0.7);
+    for (let k = 0; k < 3; k++) { const o = new Osc(sr, 'square'), lp = new Biquad('lp', 2500, 0.7, sr); add(a, make(sr, 0.07, (t) => lp.p(o.p(1046)) * envAHR(t, 0.004, 0.04, 0.02) * 0.35), 1, Math.round(k * 0.12 * sr)); } return a; } },
+  gun_dry: { peak: 0.4, voices: 2, r: (sr, r) => add(click(sr, r, { dur: 0.03, hp: 3500, decay: 0.002 }), click(sr, r, { dur: 0.03, hp: 1200, decay: 0.004 }), 0.6) },
   amb_crackle: { peak: 0.3, voices: 3, amb: true, r: (sr, r) => crackle(sr, r, { dur: 0.35, rate: 90, decay: 0.15, hp: 1800 }) },
   amb_drip: { peak: 0.3, reverb: 0.5, voices: 3, amb: true, r: (sr, r) => { const o = new Osc(sr, 'sine'); const f0 = 900 + r() * 700; return roomify(make(sr, 0.6, (t) => o.p(f0 * (1 + Math.min(t, 0.03) * 25)) * envAD(t, 0.001, 0.025)), sr, 0.45, 1.4); } },
   amb_tone: { peak: 0.2, reverb: 0.5, voices: 2, amb: true, r: (sr, r) => { const f = midi([74, 77, 81, 84, 86][Math.floor(r() * 5)]); return bell(sr, r, { dur: 2.5, f, partials: [[1, 1, 1], [2.01, 0.3, 0.7], [3.98, 0.12, 0.4]], decay: 0.9, attack: 0.15 }); } },
@@ -83,7 +110,7 @@ export const SFX = {
 };
 
 /** Variants rendered per sound (different seeds) for natural repetition. */
-export const VARIANTS = { footstep: 4, hit_click: 3, hit_body: 2, swing_light: 3, hit_metal: 3, amb_drip: 4, amb_tone: 4, amb_crackle: 3, hit_zap: 2, amb_clank: 2 };
+export const VARIANTS = { gun_rifle: 3, gun_pistol: 3, gun_scatter: 2, footstep: 4, hit_click: 3, hit_body: 2, swing_light: 3, hit_metal: 3, amb_drip: 4, amb_tone: 4, amb_crackle: 3, hit_zap: 2, amb_clank: 2 };
 
 export function renderSfx(name, sr = 44100, variant = 0) {
   const def = SFX[name]; if (!def) throw new Error('unknown sfx ' + name);

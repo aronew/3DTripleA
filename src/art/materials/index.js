@@ -4,8 +4,9 @@
 //   import { getThemeMaterials, tickMaterials } from '../materials/index.js';
 //   const M = getThemeMaterials(THEMES.kharon); M.floor, M.wall, M.metal, M.hazard ...
 //
-// Roles: floor, floorCracked, floorTrim, wall, coping, carved, runeGlow, metal, metalDark, accent, cloth, energy,
-//        energyFlow, hazard, rim, crystal, gold, voidStone, bone, fire, screen, grout, blob, haze, shaft
+// Roles: floor, floorAlt, floorCracked, floorTrim, wall, wallDeep, coping, carved, runeGlow, wallPanel, pilaster, trim, inlay,
+//        guide, metal, metalDark, accent, cloth, energy, glow, rim, embers, energyFlow, glowFlow, hazard, crystal, gold,
+//        voidStone, bone, fire, screen, haze, shaft, grout, abyss, blob
 import * as THREE from 'three';
 import { getSurfaceTextures, getRadialTexture, TILE_M } from './textures.js';
 import { patchSurface } from './surface.js';
@@ -63,7 +64,15 @@ export function getThemeMaterials(theme) {
   M.rim = new THREE.MeshStandardMaterial({ name: 'rim', color: 0x000000, emissive: new THREE.Color(P.rim || P.glow), emissiveIntensity: theme.rimIntensity ?? 2.4, roughness: 0.5 });
   M.energyFlow = energyFlowMaterial({ color: P.energy, base: 1.2, pulse: 2.4 });
   M.glowFlow = energyFlowMaterial({ color: P.glow, base: 1.6, pulse: 2.2, speed: 1.2, spacing: 2.0 });
-  M.hazard = moltenMaterial({ hot: H.hot || '#ffc25a', mid: H.mid || P.glow, crust: H.crust || '#120806', intensity: H.intensity ?? 3.2, crustAmount: H.crustAmount ?? 0.52, speed: H.speed ?? 0.22, scale: H.scale ?? 0.55 });
+  M.hazard = moltenMaterial({ hot: H.hot || '#ffa828', mid: H.mid || P.glow, crust: H.crust || '#120806', intensity: H.intensity ?? 3.2, crustAmount: H.crustAmount ?? 0.52, speed: H.speed ?? 0.22, scale: H.scale ?? 0.55, mode: H.mode || 'lava' });
+  // wall-face detailing roles (kit: wallPanel, alcove, archFrame, pilaster, trimStrip, floorInlay, border)
+  M.wallPanel = surfaceMaterial({ name: 'wallPanel', recipe: S.panel || 'runes', color: P.panel || P.carved || P.wall, normalScale: 1.3, macro: 0.15, contactAO: true, contactMin: 0.55, envMapIntensity: 0.6 });
+  M.pilaster = surfaceMaterial({ name: 'pilaster', recipe: S.pilaster || S.wall, color: P.pilaster || P.coping, normalScale: 1.0, macro: 0.2, contactAO: true, contactMin: 0.5, topLight: 0.35, envMapIntensity: 0.7 });
+  M.trim = S.trim === 'gold' ? surfaceMaterial({ name: 'trim', recipe: 'gold', color: '#ffffff', metalness: 1, roughness: 0.8, normalScale: 0.5, macro: 0.08, envMapIntensity: 1.6 })
+    : surfaceMaterial({ name: 'trim', recipe: 'metal', color: P.trimMetal || P.metal, metalness: 1, roughness: 0.85, normalScale: 0.5, macro: 0.08, envMapIntensity: 1.5 });
+  M.inlay = M.trim;
+  M.guide = new THREE.MeshStandardMaterial({ name: 'guide', color: 0x000000, emissive: new THREE.Color(P.guide || P.rune || P.glow), emissiveIntensity: theme.guideIntensity ?? 2.0, roughness: 0.5 });
+  M.embers = new THREE.MeshStandardMaterial({ name: 'embers', color: 0x000000, emissive: new THREE.Color(theme.fire?.outer || P.glow), emissiveIntensity: 1.4, roughness: 0.9 });
   M.crystal = new THREE.MeshPhysicalMaterial({ name: 'crystal', color: new THREE.Color(P.crystal || P.energy).multiplyScalar(0.35), roughness: 0.12, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05,
     emissive: new THREE.Color(P.crystal || P.energy), emissiveIntensity: theme.crystalGlow ?? 0.55, flatShading: true, envMapIntensity: 2.0, iridescence: 0.4 });
   M.gold = surfaceMaterial({ name: 'gold', recipe: 'gold', color: '#ffffff', metalness: 1, roughness: 1, normalScale: 0.8, macro: 0.1, contactAO: true, envMapIntensity: 1.4 });

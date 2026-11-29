@@ -1,7 +1,8 @@
 // Ambient atmosphere (owner D): a single GPU-animated Points system for embers / spores / dust (one draw call, no
 // per-frame CPU work besides the shared time uniform), plus fog-card helpers for pits/channels.
 import * as THREE from 'three';
-import { MAT_TIME, hazeMaterial } from '../materials/index.js';
+import { MAT_TIME, hazeMaterial, getThemeMaterials, tickMaterials } from '../materials/index.js';
+import { taperBox, lathe, mergeStatic, put } from './geo.js';
 
 /**
  * createParticles(theme, rng, { bounds:{minX,maxX,minZ,maxZ}, count, floorY }) -> THREE.Points
@@ -41,3 +42,70 @@ export function hazeCard(theme, M, x, y, z, w, d, intensity) {
   return m;
 }
 export { hazeMaterial };
+
+/**
+ * Height-fog gradient for everything below the walkable level (pits, abyss, beyond room edges): stacked additive haze layers
+ * that get denser with depth, tinted by the theme haze/fog. Never above y=-0.6, so the play space stays clear.
+ * opts: { bounds, layers=[{y,int}], margin=30 }
+ */
+export function createHeightFog(theme, opts = {}) {
+  const b = opts.bounds || { minX: -20, maxX: 20, minZ: -20, maxZ: 20 }; const mg = opts.margin ?? 30;
+  const w = b.maxX - b.minX + mg * 2, d = b.maxZ - b.minZ + mg * 2, cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+  const k = theme.heightFog ?? 1;
+  const layers = opts.layers || [{ y: -0.9, int: 0.05 * k, s: 0.12 }, { y: -2.6, int: 0.09 * k, s: 0.08 }, { y: -5.5, int: 0.14 * k, s: 0.05 }];
+  const g = new THREE.Group(); g.name = 'heightFog';
+  for (const L of layers) {
+    const m = hazeMaterial({ color: theme.palette.haze || theme.palette.glow, intensity: L.int, scale: L.s, speed: 0.05 });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m); mesh.position.set(cx, L.y, cz); mesh.renderOrder = 2; mesh.userData.noMerge = true; g.add(mesh);
+  }
+  return g;
+}
+
+/**
+ * Distant silhouettes beyond the play space (colossal spires / arches / shards rising from the abyss), one merged unlit mesh
+ * tinted toward the fog colour so they read as dark layered depth against the height-fog glow.
+ * opts: { bounds, count=26, near=6, far=26 }
+ */
+export function createBackdrop(theme, rng, opts = {}) {
+  const b = opts.bounds || { minX: -20, maxX: 20, minZ: -20, maxZ: 20 }; const n = opts.count ?? 26; const near = opts.near ?? 6, far = opts.far ?? 26;
+  const fogC = new THREE.Color(theme.fog?.color || '#000'); const mat = new THREE.MeshBasicMaterial({ color: fogC.clone().multiplyScalar(0.55), fog: true });
+  const g = new THREE.Group(); const id = theme.id;
+  for (let i = 0; i < n; i++) {
+    // pick a point on a rectangle ring outside the bounds (skip the camera side +Z mostly)
+    const side = rng.pick([0, 0, 1, 2, 3]); const dist = rng.range(near, far); let x, z;
+    if (side === 0) { x = rng.range(b.minX - far, b.maxX + far); z = b.minZ - dist; }
+    else if (side === 1) { x = b.minX - dist; z = rng.range(b.minZ - far, b.maxZ); }
+    else if (side === 2) { x = b.maxX + dist; z = rng.range(b.minZ - far, b.maxZ); }
+    else { x = rng.range(b.minX - far, b.maxX + far); z = b.maxZ + dist + 6; }
+    const top = rng.range(-4, 3) - dist * 0.08; const base = -16, h = top - base;
+    let geo;
+    if (id === 'ilyth') geo = lathe([[rng.range(0.8, 1.6), 0], [rng.range(0.8, 1.6), h * 0.75], [0, h]], 6, rng.range(0, 1));
+    else if (id === 'varn' && rng.chance(0.5)) geo = taperBox(rng.range(2, 4), rng.range(1, 2), rng.range(1.5, 3), rng.range(0.8, 1.6), h, 0.1);
+    else if (id === 'ember') geo = lathe([[rng.range(1.5, 2.5), 0], [rng.range(1.5, 2.5), h * 0.9], [rng.range(0.6, 1.2), h]], 10, 0);
+    else geo = taperBox(rng.range(2.5, 4.5), rng.range(2.5, 4.5), rng.range(0.8, 2), rng.range(0.8, 2), h, 0.1);
+    const m = put(g, geo, mat, x, base, z, rng.range(0, Math.PI), { cast: false, receive: false, rz: rng.range(-0.06, 0.06) });
+    void m;
+    if (id !== 'ilyth' && rng.chance(0.25)) { // broken arch/bridge spans between spires
+      put(g, taperBox(rng.range(5, 9), 1.2, rng.range(5, 9), 1.2, 1.0, 0.05), mat, x, top - rng.range(1, 3), z, rng.range(0, Math.PI), { cast: false, receive: false });
+    }
+  }
+  const out = mergeStatic(g); out.name = 'backdrop'; return out;
+}
+
+/**
+ * Bundle for level scenes: particles + height fog + backdrop. Returns { group, update(dt), dispose() }.
+ * update(dt) also advances shared animated materials (tickMaterials) unless opts.tick === false.
+ */
+export function createAtmosphere(theme, rng, opts = {}) {
+  const b = opts.bounds || { minX: -20, maxX: 20, minZ: -20, maxZ: 20 };
+  const group = new THREE.Group(); group.name = 'atmosphere';
+  if (opts.particles !== false) group.add(createParticles(theme, rng.fork('motes'), { bounds: b, floorY: -0.8, count: opts.count }));
+  if (opts.heightFog !== false) group.add(createHeightFog(theme, { bounds: b }));
+  if (opts.backdrop !== false) group.add(createBackdrop(theme, rng.fork('backdrop'), { bounds: b }));
+  void getThemeMaterials;
+  return {
+    group,
+    update: (dt) => { if (opts.tick !== false) tickMaterials(dt); },
+    dispose: () => { group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && o.material.name !== 'haze') o.material.dispose?.(); }); group.removeFromParent(); },
+  };
+}

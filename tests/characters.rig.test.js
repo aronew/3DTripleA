@@ -27,7 +27,7 @@ describe('hunter rig', () => {
   it('builds within budget with contract fields', () => {
     console.log('[tris] hunter', rig.tris); expect(rig.tris).toBeLessThan(12000);
     for (const s of ['hand_r', 'hand_l', 'back', 'head', 'chest', 'muzzle']) expect(rig.sockets[s]).toBeTruthy();
-    for (const c of ['idle', 'run', 'dash', 'light1', 'light2', 'light3', 'heavy', 'special', 'ranged', 'hit', 'stagger', 'death', 'interact', 'heal']) expect(rig.clips).toContain(c);
+    for (const c of ['gun_fire', 'gun_aim', 'gun_reload', 'idle', 'run', 'dash', 'light1', 'light2', 'light3', 'heavy', 'special', 'ranged', 'hit', 'stagger', 'death', 'interact', 'heal']) expect(rig.clips).toContain(c);
     expect(rig.height).toBeCloseTo(1.8);
   });
   for (const [label, dir, speed, turn] of [['run fwd 6', { x: 0, z: 1 }, 6, 0], ['walk 2', { x: 0, z: 1 }, 2, 0], ['strafe 4', { x: 1, z: 0 }, 4, 0], ['backpedal 3', { x: 0, z: -1 }, 3, 0], ['run+turn', { x: 0, z: 1 }, 6, 1.2]]) {
@@ -66,6 +66,21 @@ describe('enemy + boss rigs', () => {
       expect(finite(r)).toBe(true);
       if (r.bones.foot_l) expect(minY).toBeGreaterThan(0.05);
       r.dispose();
+    });
+  }
+});
+
+describe('gun primaries', () => {
+  for (const id of ['ember_rifle', 'scatter_cannon', 'void_lance_beam']) {
+    it(`${id}: model sockets, held two-handed through aim/fire/reload while running`, () => {
+      const w = C.createWeaponModel(id); for (const s of ['tip', 'base', 'muzzle']) expect(w.userData.sockets[s]).toBeTruthy();
+      const r = C.createHunter({ weapon: id }); expect(r.weaponKind).toBe('gun'); expect(r.sockets.muzzle).toBe(w.userData.sockets.muzzle === r.sockets.muzzle ? r.sockets.muzzle : r.meleeModel.userData.sockets.muzzle);
+      const hand = new THREE.Vector3(), grip = new THREE.Vector3();
+      for (const c of ['gun_aim', 'gun_fire', 'gun_reload']) for (let t = 0; t <= 1.0001; t += 0.1) {
+        r.root.position.z += 4 / 60; r.update(1 / 60, { speed: 4, moveLocal: { x: 0, z: 1 }, aimLocal: { x: 0.5, z: 0.8 }, action: { name: c, t } });
+        r.bones.hand_r.getWorldPosition(hand); r.sockets.hand_r.getWorldPosition(grip); expect(hand.distanceTo(grip)).toBeLessThan(0.1);
+      }
+      expect(finite(r)).toBe(true); r.dispose();
     });
   }
 });

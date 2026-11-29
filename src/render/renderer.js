@@ -40,7 +40,7 @@ export class Graphics {
   constructor(canvas, settings) {
     this.canvas = canvas; this.settings = settings;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.0;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.info.autoReset = false; /* reset once per frame so stats cover all passes */ this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.composer = null; this._scene = null; this._camera = null; this.flash = { color: new THREE.Color(), a: 0 };
     this.setQuality(settings.get('quality'));
@@ -59,6 +59,7 @@ export class Graphics {
   /** Brief full-screen flash (respects flashes setting). */
   screenFlash(color, alpha = 0.25) { if (!this.settings.get('flashes')) return; this.flash.color.set(color); this.flash.a = Math.max(this.flash.a, alpha); }
   render(scene, camera, dt) {
+    this.renderer.info.reset();
     if (scene !== this._scene || camera !== this._camera) this._build(scene, camera);
     if (camera.isPerspectiveCamera) { const a = this.width / this.height; if (Math.abs(camera.aspect - a) > 1e-3) { camera.aspect = a; camera.updateProjectionMatrix(); } }
     this.flash.a = Math.max(0, this.flash.a - dt * 4); this.renderer.toneMappingExposure = scene.userData.exposure ?? 1.0;

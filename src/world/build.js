@@ -10,7 +10,8 @@ import { CollisionWorld } from '../core/collision.js';
 import { RNG } from '../core/rng.js';
 import { T, CELL, isWalkableTile } from './tiles.js';
 
-export const WALL_H = 2.6;     // full-height wall (coping included)
+export const WALL_H = 3.0;     // side walls (coping included)
+export const NORTH_WALL_H = 4.4; // walls whose face looks at the camera (south face) — the room's 'backdrop'
 export const LOW_WALL_H = 0.9; // camera-facing (south) cut-away walls
 export const PIT_DEPTH = 5;
 export const MAX_POOL_LIGHTS = 8;
@@ -82,7 +83,7 @@ export function buildCollision(layout) {
   for (let i = 0; i < W * H; i++) {
     const t = tiles[i]; const x = i % W, z = (i / W) | 0;
     if (isWalkableTile(t)) col.setCell(x, z, false);
-    if (t === T.PILLAR) { col.setCell(x, z, false); col.circles.push({ x: x * CELL + 1, z: z * CELL + 1, r: 0.72, pillar: true }); }
+    if (t === T.PILLAR) { col.setCell(x, z, false); col.circles.push({ x: x * CELL + 1, z: z * CELL + 1, r: 0.8, pillar: true }); }
     if (t === T.PIT) col.hazard[i] = 1; else if (t === T.HAZARD) col.hazard[i] = 2;
   }
   return col;
@@ -120,17 +121,33 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
     pitSide: cham(2, PIT_DEPTH, 0.36, 0.03), rim: cham(2, 0.06, 0.08, 0.01), lip: cham(2, 0.14, 0.4, 0.04),
     bridge: cham(1.96, 0.26, 1.9, 0.04), rail: cham(1.96, 0.1, 0.12, 0.02), post: cham(0.16, 0.95, 0.16, 0.02),
     breakable: cham(2, WALL_H - 0.24, 2, 0.08), crack: cham(0.08, 1.5, 0.06, 0.01),
+    wallN: cham(2, NORTH_WALL_H - 0.24, 2, 0.06), foundation: cham(2, 12, 2, 0.08),
+    plinth: cham(2.0, 0.34, 0.34, 0.05), panel: cham(1.42, 2.4, 0.14, 0.04), runeStrip: cham(0.12, 1.9, 0.06, 0.015),
+    pilaster: cham(0.6, NORTH_WALL_H + 0.25, 0.46, 0.05), pilasterS: cham(0.56, WALL_H + 0.2, 0.42, 0.05),
+    band: cham(0.68, 0.16, 0.54, 0.03), capital: cham(0.78, 0.26, 0.62, 0.05), topTrim: cham(2.0, 0.06, 0.06, 0.01),
+    guide: cham(1.25, 0.03, 0.07, 0.01), border: cham(1.94, 0.3, 1.94, 0.05),
   };
+  const P = layout.planet;
+  const accentMat = (P === 'varn' ? M.gold : P === 'ilyth' ? M.bone : M.metal) || M.metal;
+  const wallMat = (P === 'varn' ? M.voidStone : M.wall) || M.wall; // varn: dark polished void-stone, distinct from the floor stone
+  const runeMat = getRuneMat(layout.planet, theme); const guideMat = getGuideMat(layout.planet, theme);
+  const dressedRoom = (rid) => { const ty = layout.rooms[rid]?.type; return ty && ty !== 'corridor' && ty !== 'secret'; };
 
   const walkOrPit = (t) => isWalkableTile(t) || t === T.PIT || t === T.PILLAR;
   const floorVariant = (x, y) => { const h = ((x * 73856093) ^ (y * 19349663)) >>> 0; return h % 11 === 0 ? 'cracked' : (h >> 3) % 3 === 0 ? 'alt' : 'plain'; };
-  const floorMat = { plain: M.floor, alt: M.floorAlt || M.floor, cracked: M.floorCracked || M.floor };
+  const floorMat = { plain: M.floor, alt: M.floorAlt || M.floor, cracked: M.floorCracked || M.floor, border: M.carved || M.floorAlt || M.floor, aisle: M.floorTrim || M.floorAlt || M.floor };
 
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = tiles[at(x, y)]; if (t === T.VOID) continue;
     const rid = cellRoom[at(x, y)] >= 0 ? cellRoom[at(x, y)] : 0; const cx = x * CELL + 1, cz = y * CELL + 1;
     if (t === T.FLOOR || t === T.DOOR || t === T.PILLAR) {
-      const v = t === T.DOOR ? 'plain' : floorVariant(x, y);
+      let v = t === T.DOOR ? 'plain' : floorVariant(x, y);
+      // carved border ring along the walls of designed rooms (reads as an intentional floor plan)
+      if (t === T.FLOOR && dressedRoom(rid)) {
+        const rr = layout.rooms[rid]; const mx = rr.x + rr.w / 2, my = rr.y + rr.h / 2;
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tileAt(x + dx, y + dy) === T.WALL)) v = 'border';
+        else if ((Math.abs(x + 0.5 - mx) < 1 || Math.abs(y + 0.5 - my) < 1) && rr.type !== 'start') v = 'aisle'; // cross-aisles of trim plates
+      }
       pushInst(rid, 'slab:' + v, G.slab, floorMat[v], mat4(cx, -0.15 - ((x * 7 + y * 13) % 5) * 0.003, cz, ((x + y * 3) % 4) * PI / 2), { cast: false });
       pushInst(rid, 'grout', G.grout, M.grout, mat4(cx, -0.1, cz), { cast: false });
     } else if (t === T.HAZARD) {
@@ -157,18 +174,48 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
         if (t === T.PIT && isWalkableTile(n)) pushInst(rid, 'rim', G.rim, M.rim, mat4(cx + dx * 0.6, -0.22, cz + dy * 0.6, ry), { cast: false, receive: false });
       }
     } else if (t === T.WALL) {
-      // only walls that face something walkable; camera-facing walls (open cell to the north) are cut down
+      // only walls that face something walkable
       let faces = false; for (let dy = -1; dy <= 1 && !faces; dy++) for (let dx = -1; dx <= 1; dx++) if (walkOrPit(tileAt(x + dx, y + dy)) || tileAt(x + dx, y + dy) === T.BREAKABLE) { faces = true; break; }
       if (!faces) continue;
-      const north = tileAt(x, y - 1), south = tileAt(x, y + 1);
-      const low = walkOrPit(north) && !walkOrPit(south);
-      if (low) { pushInst(rid, 'wallLow', G.wallLow, M.wall, mat4(cx, (LOW_WALL_H - 0.2) / 2, cz)); pushInst(rid, 'copeLow', G.copeLow, M.coping, mat4(cx, LOW_WALL_H - 0.1, cz)); }
-      else { pushInst(rid, 'wall', G.wall, M.wall, mat4(cx, (WALL_H - 0.24) / 2, cz)); pushInst(rid, 'cope', G.cope, M.coping, mat4(cx, WALL_H - 0.12, cz)); }
+      const openN = walkOrPit(tileAt(x, y - 1)), openS = walkOrPit(tileAt(x, y + 1)), openE = walkOrPit(tileAt(x + 1, y)), openW = walkOrPit(tileAt(x - 1, y));
+      // massive foundations where the shell meets the void: the dungeon reads as a structure hanging over an abyss
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tileAt(x + dx, y + dy) === T.VOID)) pushInst(rid, 'foundation', G.foundation, M.wallDeep || M.wall, mat4(cx, -6.1, cz), { cast: false });
+      if (openN && !openS) { // camera-facing south wall: cut-away
+        pushInst(rid, 'wallLow', G.wallLow, wallMat, mat4(cx, (LOW_WALL_H - 0.2) / 2, cz)); pushInst(rid, 'copeLow', G.copeLow, M.coping, mat4(cx, LOW_WALL_H - 0.1, cz));
+        continue;
+      }
+      const tall = openS; const h = tall ? NORTH_WALL_H : WALL_H;
+      pushInst(rid, tall ? 'wallN' : 'wall', tall ? G.wallN : G.wall, wallMat, mat4(cx, (h - 0.24) / 2, cz)); pushInst(rid, tall ? 'copeN' : 'cope', G.cope, M.coping, mat4(cx, h - 0.12, cz));
+      const dressed = dressedRoom(rid);
+      if (openS) { // backdrop face (south face, seen by the camera): plinth, carved panels, rune strips, pilasters, lit top trim
+        const zf = cz + 1;
+        pushInst(rid, 'plinth', G.plinth, M.coping, mat4(cx, 0.17, zf + 0.17), { cast: false });
+        if (dressed) {
+          if (x % 2 === 1) { pushInst(rid, 'panel', G.panel, M.carved || wallMat, mat4(cx, 1.75, zf + 0.06), { cast: false }); if (x % 4 === 1) pushInst(rid, 'rune', G.runeStrip, runeMat, mat4(cx, 1.75, zf + 0.14), { cast: false, receive: false }); }
+          if (x % 2 === 0 && walkOrPit(tileAt(x - 1, y + 1)) && tileAt(x - 1, y) === T.WALL) {
+            const px = cx - 1; pushInst(rid, 'pilaster', G.pilaster, wallMat, mat4(px, (NORTH_WALL_H + 0.25) / 2, zf + 0.2));
+            pushInst(rid, 'band', G.band, accentMat, mat4(px, 3.1, zf + 0.2), { cast: false }); pushInst(rid, 'band', G.band, accentMat, mat4(px, 0.55, zf + 0.2), { cast: false });
+            pushInst(rid, 'capital', G.capital, M.coping, mat4(px, NORTH_WALL_H + 0.25, zf + 0.2), { cast: false });
+          }
+          pushInst(rid, 'topTrim', G.topTrim, runeMat, mat4(cx, h - 0.42, zf + 0.04), { cast: false, receive: false });
+          pushInst(rid, 'guide', G.guide, guideMat, mat4(cx, 0.015, zf + 0.62), { cast: false, receive: false });
+        }
+      }
+      for (const [open, dx] of [[openE, 1], [openW, -1]]) { // side faces
+        if (!open || openS) continue; const xf = cx + dx;
+        pushInst(rid, 'plinth', G.plinth, M.coping, mat4(xf + dx * 0.17, 0.17, cz, PI / 2), { cast: false });
+        if (!dressed) continue;
+        if (y % 2 === 0 && walkOrPit(tileAt(x + dx, y - 1)) && tileAt(x, y - 1) === T.WALL) {
+          pushInst(rid, 'pilasterS', G.pilasterS, wallMat, mat4(xf + dx * 0.18, (WALL_H + 0.2) / 2, cz - 1, PI / 2));
+          pushInst(rid, 'band', G.band, accentMat, mat4(xf + dx * 0.18, 2.2, cz - 1, PI / 2), { cast: false });
+        }
+        pushInst(rid, 'guide', G.guide, guideMat, mat4(xf + dx * 0.62, 0.015, cz, PI / 2), { cast: false, receive: false });
+      }
     }
   }
 
-  // flush instanced buckets
-  for (const R of rooms) {
+  // flush instanced buckets (called twice: base geometry, then dressing)
+  function flushBuckets(R) {
     for (const [key, b] of R.buckets) {
       const im = new THREE.InstancedMesh(b.geom, b.mat, b.mats.length); im.name = key;
       b.mats.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = b.cast; im.receiveShadow = b.receive;
@@ -176,6 +223,7 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
     }
     R.buckets.clear();
   }
+  for (const R of rooms) flushBuckets(R);
 
   // ── props / landmarks / braziers ──
   const propPieces = (id) => {
@@ -199,8 +247,9 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
     obj.position.set(p.pos[0], 0, p.pos[1]); obj.rotation.y = p.rot; staticGroups[p.room].add(obj); addCollider(p.pos[0], p.pos[1], r);
   }
   for (const lm of layout.landmarks) {
-    const obj = kit?.monolith ? kit.monolith(theme, rng, { height: 3.6 }) : fbObelisk(M);
-    obj.position.set(lm.pos[0], 0, lm.pos[1]); obj.rotation.y = rng.int(0, 3) * PI / 2; staticGroups[lm.room].add(obj); addCollider(lm.pos[0], lm.pos[1], 0.9);
+    const isBoss = layout.rooms[lm.room]?.type === 'boss';
+    const obj = isBoss && kit?.statue ? kit.statue(theme, rng, { height: 6.2 }) : kit?.monolith ? kit.monolith(theme, rng, { height: 3.6 }) : fbObelisk(M);
+    obj.position.set(lm.pos[0], 0, lm.pos[1]); obj.rotation.y = isBoss ? 0 : rng.int(0, 3) * PI / 2; staticGroups[lm.room].add(obj); addCollider(lm.pos[0], lm.pos[1], isBoss ? 1.4 : 0.9);
   }
   const lightAnchors = [];
   for (const l of layout.lights) {
@@ -215,6 +264,146 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
     }
     lightAnchors.push(a);
   }
+  // ───────────── set dressing (architecture, scatter, floor motifs, guide channels, depth) ─────────────
+  const reserved = new Set(); // cells that must stay clear (spawns, anchors, door approaches)
+  const keyOf = (x, y) => y * W + x;
+  for (const r of layout.rooms) {
+    for (const sp of r.spawnPoints) { const sx = Math.floor(sp[0] / CELL), sy = Math.floor(sp[1] / CELL); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) reserved.add(keyOf(sx + dx, sy + dy)); }
+    for (const d of r.doors) for (const [x, y] of d.cells) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) reserved.add(keyOf(x + dx, y + dy));
+  }
+  for (const list of [layout.props, layout.landmarks, layout.lights, layout.rewards]) for (const a of list) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) reserved.add(keyOf(a.cell[0] + dx, a.cell[1] + dy));
+  for (const r of layout.rooms) if (r.startPos) reserved.add(keyOf(Math.floor(r.startPos[0] / CELL), Math.floor(r.startPos[1] / CELL)));
+
+  // pillars: kit pillars (fire basins on some, always in boss arenas)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (tiles[at(x, y)] !== T.PILLAR) continue; const rid = Math.max(0, cellRoom[at(x, y)]); const boss = layout.rooms[rid]?.type === 'boss';
+    const fire = boss || ((x * 31 + y * 17) % 3 === 0);
+    const obj = kit?.pillar ? kit.pillar(theme, rng, { height: boss ? 5.2 : 3.8, width: 1.5, fire }) : fbObelisk(M);
+    obj.position.set(x * CELL + 1, 0, y * CELL + 1); staticGroups[rid].add(obj);
+    if (fire) lightAnchors.push({ room: rid, cell: [x, y], pos: [x * CELL + 1, y * CELL + 1], y: boss ? 6.2 : 4.8, color: layout.planet === 'ilyth' ? 0x4fe6ff : 0xff8a3a, intensity: 7, distance: 10, kind: 'brazier', priority: 0 });
+  }
+
+  // doorway arches (north-side and side doors; south doors stay low so they never hide the player)
+  if (kit?.arch) for (const c of layout.connections) {
+    if (c.kind === 'secret') continue;
+    for (const side of ['a', 'b']) {
+      const cells = side === 'a' ? c.aCells : c.bCells; const dir = side === 'a' ? c.dir : ({ N: 'S', S: 'N', E: 'W', W: 'E' })[c.dir];
+      if (dir === 'S') continue; if ((dir === 'E' || dir === 'W') && side === 'b') continue;
+      const ax = (cells[0][0] + cells[1][0]) / 2 * CELL + 1, az = (cells[0][1] + cells[1][1]) / 2 * CELL + 1;
+      const arch = kit.arch(theme, rng, { width: 4.0, height: dir === 'N' ? 3.3 : 2.9, depth: 1.2 }); arch.position.set(ax, 0, az); arch.rotation.y = dir === 'N' ? 0 : PI / 2;
+      staticGroups[side === 'a' ? c.a : c.b].add(arch);
+    }
+  }
+
+  // wall banners on the backdrop walls of designed rooms
+  if (kit?.banner) for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) {
+    const rid = cellRoom[at(x, y)]; if (rid < 0 || tiles[at(x, y)] !== T.WALL || !walkOrPit(tileAt(x, y + 1)) || walkOrPit(tileAt(x, y - 1))) continue;
+    const rt = layout.rooms[rid].type; if (rt === 'corridor' || rt === 'secret') continue;
+    if ((x % 4 !== 3) || reserved.has(keyOf(x, y + 1)) && layout.rooms[rid].doors.some((d) => d.cells.some(([cx2, cy2]) => Math.abs(cx2 - x) <= 1 && Math.abs(cy2 - y) <= 1))) continue;
+    const b = kit.banner(theme, rng, { height: rt === 'boss' ? 3.2 : 2.4, width: 1.1, top: rt === 'boss' ? 4.1 : 3.7 }); b.position.set(x * CELL + 1, 0, y * CELL + 2.1); staticGroups[rid].add(b);
+  }
+
+  // procedural scatter along room edges, with clearance rules (never on spawns, doors, anchors or within 2 cells of another scatter)
+  const SCATTER = { kharon: ['machinery', 'conduit', 'rubble', 'conduit', 'rubble'], ilyth: ['crystal', 'crystal', 'rubble', 'statue', 'rubble'], varn: ['console', 'rubble', 'crystal', 'console', 'rubble'] }[layout.planet] || ['rubble'];
+  const taken = [];
+  for (const r of layout.rooms) {
+    if (r.type === 'corridor' || r.type === 'exit') continue;
+    const cands = [];
+    for (let y = r.y + 1; y < r.y + r.h - 1; y++) for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+      if (cellRoom[at(x, y)] !== r.id || tiles[at(x, y)] !== T.FLOOR || reserved.has(keyOf(x, y))) continue;
+      const wallDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => tileAt(x + dx, y + dy) === T.WALL);
+      if (wallDirs.length !== 1) continue; // straight wall edges only (corners keep the braziers)
+      cands.push([x, y, wallDirs[0]]);
+    }
+    const want = Math.round(cands.length * (r.type === 'boss' ? 0.22 : 0.3));
+    for (let k = 0, placed = 0; k < cands.length && placed < want; k++) {
+      const [x, y, [wx, wy]] = cands[(k * 7919 + r.id * 31) % cands.length];
+      if (taken.some(([tx, ty]) => Math.abs(tx - x) < 3 && Math.abs(ty - y) < 3)) continue;
+      taken.push([x, y]); placed++;
+      const kind = SCATTER[(x * 13 + y * 7 + r.id) % SCATTER.length];
+      const px = x * CELL + 1 + wx * 0.45, pz = y * CELL + 1 + wy * 0.45, face = Math.atan2(-wx, -wy);
+      let obj = null, rad = 0;
+      if (kind === 'conduit' && kit?.emberConduit) { obj = kit.emberConduit(theme, rng, { length: 2.4, y: 0.45 }); obj.rotation.y = wx ? PI / 2 : 0; rad = 0.45; }
+      else if (kind === 'machinery' && kit?.machinery) { obj = kit.machinery(theme, rng, { scale: 0.55 }); obj.rotation.y = face; rad = 0.7; }
+      else if (kind === 'crystal' && kit?.crystalCluster) { obj = kit.crystalCluster(theme, rng, { radius: 0.55, height: 1.3 + rng.range(0, 0.8), light: false }); rad = 0.5; }
+      else if (kind === 'console' && kit?.consoleProp) { obj = kit.consoleProp(theme, rng, {}); obj.rotation.y = face; rad = 0.55; }
+      else if (kind === 'statue' && kit?.statue) { obj = kit.statue(theme, rng, { height: 2.4 }); obj.rotation.y = face; rad = 0.6; }
+      else if (kit?.rubble) { obj = kit.rubble(theme, rng, { radius: 0.8, count: 7, size: 0.32 }); rad = 0; }
+      if (!obj) continue;
+      obj.position.set(px, 0, pz); staticGroups[r.id].add(obj); if (rad) addCollider(px, pz, Math.min(rad, 0.7));
+    }
+  }
+
+  // boss arena set-piece: ring of fire bowls around the duel circle + broken colossi at the flanks
+  { const br = layout.rooms[layout.bossRoom]; const bc = [(br.x + br.w / 2) * CELL, (br.y + br.h / 2) * CELL];
+    for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * PI * 2; const px = bc[0] + Math.cos(a) * 9.5, pz = bc[1] + Math.sin(a) * 9.5; const cx2 = Math.floor(px / CELL), cy2 = Math.floor(pz / CELL);
+      if (tileAt(cx2, cy2) !== T.FLOOR || reserved.has(keyOf(cx2, cy2))) continue;
+      const obj = kit?.brazier ? kit.brazier(theme, rng, { light: false, height: 1.3 }) : fbBrazier(M); obj.position.set(px, 0, pz); staticGroups[br.id].add(obj); addCollider(px, pz, 0.45);
+      lightAnchors.push({ room: br.id, cell: [cx2, cy2], pos: [px, pz], y: 2.1, color: layout.planet === 'ilyth' ? 0x4fe6ff : 0xff8a3a, intensity: 6, distance: 9, kind: 'brazier', priority: 0 }); }
+    if (kit?.pillar) for (const s2 of [-1, 1]) { const px = bc[0] + s2 * 15, pz = bc[1] + 4; const cx2 = Math.floor(px / CELL), cy2 = Math.floor(pz / CELL); if (tileAt(cx2, cy2) !== T.FLOOR || reserved.has(keyOf(cx2, cy2))) continue;
+      const obj = kit.pillar(theme, rng, { height: 6, width: 1.8, broken: true }); obj.position.set(px, 0, pz); staticGroups[br.id].add(obj); addCollider(px, pz, 1.0); }
+  }
+
+  // floor motifs: rune circles at room centres; dashed guide channels along the critical path
+  const motifRooms = layout.rooms.filter((r) => ['start', 'combat', 'elite', 'boss', 'shrine', 'vault', 'exit'].includes(r.type));
+  for (const r of motifRooms) {
+    const cx0 = r.x + r.w / 2, cy0 = r.y + r.h / 2; const c0 = [Math.floor(cx0), Math.floor(cy0)];
+    // only if a 2x2 block around the centre is plain floor (rings never cross pits / landmarks)
+    let ok = true; for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) { const t = tileAt(c0[0] + dx, c0[1] + dy); if (t !== T.FLOOR && t !== T.HAZARD) ok = false; }
+    if (!ok) continue;
+    const rad = r.type === 'boss' ? 6.5 : Math.min(r.w, r.h) * CELL * 0.22;
+    const m = new THREE.Mesh(own(runeCircleGeometry(rad, r.type === 'boss' ? 12 : 8)), runeMat); m.position.set(cx0 * CELL, 0.012, cy0 * CELL); m.receiveShadow = false; m.castShadow = false;
+    rooms[r.id].group.add(m);
+  }
+  const guideDashes = []; // [x, z, rotY, roomId]
+  const dashLine = (x0, z0, x1, z1, rid) => { const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.5) return; const n = Math.floor(L / 1.0); const ry = Math.atan2(x1 - x0, z1 - z0); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; guideDashes.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, ry, rid]); } };
+  const mainSet = new Set(layout.mainPath);
+  for (const c of layout.connections) {
+    if (!mainSet.has(c.a) || !mainSet.has(c.b)) continue;
+    const a = c.aCells, b = c.bCells; const ax = (a[0][0] + a[1][0]) / 2 * CELL + 1, az = (a[0][1] + a[1][1]) / 2 * CELL + 1, bx = (b[0][0] + b[1][0]) / 2 * CELL + 1, bz = (b[0][1] + b[1][1]) / 2 * CELL + 1;
+    dashLine(ax, az, bx, bz, c.b);
+  }
+  for (const id of layout.mainPath) { // inside corridors: door → door along the corridor axes
+    const r = layout.rooms[id]; if (r.type !== 'corridor' || r.doors.length < 2) continue;
+    const mains = r.doors.filter((d) => mainSet.has(d.to)); if (mains.length < 2) continue;
+    const [A, B] = mains; const vert = (d) => d.dir === 'N' || d.dir === 'S';
+    let corner; if (vert(A) && vert(B)) corner = A.pos[0] === B.pos[0] ? null : [A.pos[0], (A.pos[1] + B.pos[1]) / 2]; else if (!vert(A) && !vert(B)) corner = A.pos[1] === B.pos[1] ? null : [(A.pos[0] + B.pos[0]) / 2, A.pos[1]]; else corner = vert(A) ? [A.pos[0], B.pos[1]] : [B.pos[0], A.pos[1]];
+    if (!corner) dashLine(A.pos[0], A.pos[1], B.pos[0], B.pos[1], id); else { dashLine(A.pos[0], A.pos[1], corner[0], corner[1], id); dashLine(corner[0], corner[1], B.pos[0], B.pos[1], id); }
+  }
+  const dashGeo = cham(0.09, 0.025, 0.55, 0.008);
+  for (const [x, z, ry, rid] of guideDashes) { const t = tileAt(Math.floor(x / CELL), Math.floor(z / CELL)); if (t === T.PIT) continue; pushInst(rid, 'pathGuide', dashGeo, guideMat, mat4(x, t === T.BRIDGE ? 0.02 : 0.013, z, ry), { cast: false, receive: false }); }
+  for (const R of rooms) flushBuckets(R);
+
+  // depth beyond the walls: haze sheet over the abyss, sunken ruin silhouettes, planet landmarks in the void
+  const depthGroup = new THREE.Group(); depthGroup.name = 'abyss'; group.add(depthGroup);
+  const ruinGeo = cham(2.6, 30, 2.6, 0.1); const ruins = [];
+  const voidAround = (x, y, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const t = tileAt(x + dx, y + dy); if (t !== T.VOID) return false; } return true; };
+  for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) {
+    const h = ((x * 73856093) ^ (y * 19349663)) >>> 0; if (h % 7 > 1 || !voidAround(x, y, 2)) continue;
+    ruins.push(mat4(x * CELL + 1 + (h % 5) * 0.3, -17 - (h % 9) * 0.9 - 2.5, y * CELL + 1, (h % 4) * 0.4).clone());
+  }
+  if (ruins.length) { const im = new THREE.InstancedMesh(ruinGeo, M.wallDeep || M.wall, ruins.length); ruins.forEach((m2, i) => im.setMatrixAt(i, m2)); im.computeBoundingSphere(); im.name = 'ruins'; im.castShadow = false; depthGroup.add(im); }
+  if (art.atmosphere?.hazeCard && theme && M.haze) {
+    const hz = art.atmosphere.hazeCard(theme, M, W, -5, H, W * CELL + 80, H * CELL + 80, (theme.hazeIntensity ?? 0.3) * 1.2); hz.position.set(W, -5, H); depthGroup.add(hz);
+  }
+  const landmarkFn = art.landmarks && theme ? (art.landmarks[theme.landmark] || Object.values(art.landmarks)[0]) : null;
+  if (landmarkFn) {
+    for (const rid of [layout.bossRoom, layout.startRoom]) {
+      const r = layout.rooms[rid]; const cxr = r.x + r.w / 2, cyr = r.y + r.h / 2;
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+        const lx = Math.round(cxr + dx * (r.w / 2 + 9)), ly = Math.round(cyr + dy * (r.h / 2 + 9));
+        if (!voidAround(lx, ly, 5)) continue;
+        const lm = landmarkFn(theme, rng); lm.position.set(lx * CELL, -2, ly * CELL); lm.rotation.y = Math.atan2(-dx, -dy) + PI; rooms[rid].group.add(lm); break;
+      }
+    }
+  }
+  // ambient particles per dressed room (culled with the room)
+  if (art.atmosphere?.createParticles && theme?.particles) for (const r of layout.rooms) {
+    if (r.type === 'corridor' || r.type === 'secret') continue;
+    const area = r.w * r.h * 4; const pts = art.atmosphere.createParticles(theme, rng.fork('p' + r.id), { bounds: { minX: r.bounds.minX, maxX: r.bounds.maxX, minZ: r.bounds.minZ, maxZ: r.bounds.maxZ }, count: Math.min(260, Math.round(area * 0.35)), floorY: 0 });
+    rooms[r.id].group.add(pts);
+  }
+
   for (let i = 0; i < rooms.length; i++) {
     const sg = staticGroups[i]; if (!sg.children.length) continue;
     const merged = geo?.mergeStatic ? geo.mergeStatic(sg) : sg; merged.name = 'props'; rooms[i].group.add(merged);
@@ -312,7 +501,7 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
     group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.geometry.userData?.shared) ownedGeos.add(o.geometry); if (o.material && M._owned) { /* fallback materials disposed below */ } });
     for (const g of ownedGeos) g.dispose();
     if (M._owned) for (const m of Object.values(M)) m?.dispose?.();
-    for (const m of fxMats) m.dispose();
+    for (const m of fxMats) m.dispose(); fxMats.clear();
     group.removeFromParent();
   }
   return { group, collision, rooms, roomBounds: layout.rooms.map((r) => r.bounds), doors, breakables, interactables, lights: pool, lightAnchors, occluders: [], update, setRoomLocked, unlockBossDoors, breakWall, activateReward, dispose };
@@ -322,6 +511,9 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
 
 // ─────────────────────────────────────────────────────────────────────────────── piece builders (fallback-friendly)
 const fxMats = new Set();
+const RUNE = { kharon: 0xff6a14, ilyth: 0x46e8ff, varn: 0xffc060 }, GUIDE = { kharon: 0xff7a1a, ilyth: 0x3fe3ff, varn: 0xff3a6a };
+function getRuneMat(planet, theme) { const m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(theme?.palette?.rune || RUNE[planet] || 0xff6a14), emissiveIntensity: 0.9, roughness: 0.6 }); m.name = 'dungeonRune'; fxMats.add(m); return m; }
+function getGuideMat(planet, theme) { const m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(theme?.palette?.rim || GUIDE[planet] || 0xff7a1a), emissiveIntensity: 2.6, roughness: 0.6 }); m.name = 'dungeonGuide'; fxMats.add(m); return m; }
 function barrierMaterial() { const m = new THREE.MeshBasicMaterial({ color: 0xd2243a, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }); fxMats.add(m); return m; }
 function makeGate(M, G, cham, alongX) {
   const g = new THREE.Group(); g.name = 'gate';
@@ -365,6 +557,13 @@ function makePortal(M, cham) {
   const base = new THREE.Mesh(cham(3.4, 0.24, 1.2, 0.05), M.wall); base.position.y = 0.12; g.add(base);
   for (const s of [-1, 1]) { const p = new THREE.Mesh(cham(0.4, 1.0, 0.5, 0.04), M.carved || M.wall); p.position.set(s * 1.5, 0.5, 0); g.add(p); }
   g.userData.disc = disc; return g;
+}
+function runeCircleGeometry(r, ticks) {
+  const parts = [new THREE.RingGeometry(r - 0.06, r, 64), new THREE.RingGeometry(r * 0.72 - 0.04, r * 0.72, 48), new THREE.RingGeometry(r * 0.2 - 0.04, r * 0.2, 24)];
+  for (let i = 0; i < ticks; i++) { const a = (i / ticks) * PI * 2; const g = new THREE.PlaneGeometry(0.05, r * 0.26); g.translate(0, r * 0.86, 0); g.rotateZ(a); parts.push(g); }
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2 + PI / 2; const g = new THREE.PlaneGeometry(0.04, r * 0.5); g.translate(0, r * 0.46, 0); g.rotateZ(a); parts.push(g); }
+  const pos = []; for (const p of parts) { const q = p.index ? p.toNonIndexed() : p; pos.push(...q.attributes.position.array); p.dispose(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.rotateX(-PI / 2); g.computeVertexNormals(); return g;
 }
 function fbStatue(M) { const g = new THREE.Group(); const b = new THREE.Mesh(box(1.2, 0.4, 1.2), M.wall); b.position.y = 0.2; g.add(b); const s = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 1.8, 8), M.coping); s.position.y = 1.3; g.add(s); const h = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.6, 8), M.coping); h.position.y = 2.5; g.add(h); return g; }
 function fbBlock(M, w, h) { const m = new THREE.Mesh(box(w, h, w * 0.8), M.metalDark || M.wall); m.position.y = h / 2; m.castShadow = true; const g = new THREE.Group(); g.add(m); return g; }

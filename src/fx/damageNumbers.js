@@ -24,27 +24,44 @@ export class DamageNumbers {
     if (typeof document === 'undefined' || !container) { this.layer = null; return; }
     if (!document.getElementById('fx-dmg-style')) { const st = document.createElement('style'); st.id = 'fx-dmg-style'; st.textContent = STYLE; document.head.appendChild(st); }
     this.layer = document.createElement('div'); this.layer.className = 'fx-dmg-layer'; container.appendChild(this.layer);
-    for (let i = 0; i < count; i++) { const el = document.createElement('div'); el.className = 'fx-dmg'; this.layer.appendChild(el); this.items.push({ el, active: false, age: 0, life: 0.8, x: 0, y: 0, z: 0, ox: 0, cls: '' }); }
+    for (let i = 0; i < count; i++) { const el = document.createElement('div'); el.className = 'fx-dmg'; this.layer.appendChild(el); this.items.push({ el, active: false, age: 0, life: 0.8, x: 0, y: 0, z: 0, ox: 0, drift: 0, cls: '', key: null, value: 0, crit: false, tick: false, blocked: false, hits: 0, stack: 0 }); }
     this.next = 0;
   }
-  spawn(x, y, z, value, { crit = false, element = 'physical', tick = false, player = false, blocked = false } = {}) {
+  /**
+   * V1-09: numbers for the same target within MERGE s roll into one total (re-pops); otherwise new numbers stack upward
+   * above the target's live ones, with a small random horizontal spread so rapid multi-hits never overprint.
+   */
+  spawn(x, y, z, value, { crit = false, element = 'physical', tick = false, player = false, blocked = false, key = null } = {}) {
     if (!this.layer || !this.enabled) return;
+    const MERGE = 0.38;
+    if (key && !blocked) {
+      for (const it of this.items) {
+        if (it.active && it.key === key && it.age < MERGE && it.tick === tick && !it.blocked) {
+          it.value += value; it.crit = it.crit || crit; it.el.textContent = Math.round(it.value) + (it.crit ? '!' : '');
+          if (crit && !it.cls.includes('crit')) { it.cls += ' crit'; it.el.className = it.cls; }
+          it.age = Math.min(it.age, 0.04); it.life = Math.max(it.life, crit ? 0.95 : 0.8); it.x = x; it.y = y; it.z = z; it.hits++; return;
+        }
+      }
+    }
+    let stack = 0; if (key) for (const it of this.items) if (it.active && it.key === key) stack = Math.max(stack, it.stack + 1);
     const it = this.items[this.next]; this.next = (this.next + 1) % this.items.length;
     const cls = 'fx-dmg' + (crit ? ' crit' : '') + (element !== 'physical' ? ' ' + element : '') + (tick ? ' tick' : '') + (player ? ' player' : '') + (blocked ? ' blocked' : '');
     if (it.cls !== cls) { it.el.className = cls; it.cls = cls; }
     it.el.textContent = blocked ? 'blocked' : Math.round(value) + (crit ? '!' : '');
-    it.active = true; it.age = 0; it.life = crit ? 0.95 : tick ? 0.6 : 0.75; it.x = x; it.y = y; it.z = z; it.ox = (frand() - 0.5) * 26;
+    it.active = true; it.age = 0; it.life = crit ? 0.95 : tick ? 0.6 : 0.75; it.x = x; it.y = y; it.z = z;
+    it.key = key; it.value = value; it.crit = crit; it.tick = tick; it.blocked = blocked; it.hits = 1; it.stack = Math.min(stack, 4);
+    it.ox = (frand() - 0.5) * 30; it.drift = (frand() - 0.5) * 14;
     it.el.style.display = 'block';
   }
   update(dt, camera, w, h) {
     if (!this.layer) return;
     for (const it of this.items) {
       if (!it.active) continue; it.age += dt; const t = it.age / it.life;
-      if (t >= 1 || !camera) { it.active = false; it.el.style.display = 'none'; continue; }
+      if (t >= 1 || !camera) { it.active = false; it.key = null; it.el.style.display = 'none'; continue; }
       _p.set(it.x, it.y, it.z).project(camera);
       if (_p.z > 1) { it.el.style.opacity = '0'; continue; }
-      const pop = t < 0.12 ? 1 + (1 - t / 0.12) * (it.cls.includes('crit') ? 0.7 : 0.35) : 1;
-      const sx = (_p.x * 0.5 + 0.5) * w + it.ox * t, sy = (-_p.y * 0.5 + 0.5) * h - 28 * Math.sqrt(t) - 10;
+      const pop = t < 0.12 ? 1 + (1 - t / 0.12) * (it.crit ? 0.6 : 0.3) : 1;
+      const sx = (_p.x * 0.5 + 0.5) * w + it.ox + it.drift * t, sy = (-_p.y * 0.5 + 0.5) * h - 26 * Math.sqrt(t) - 10 - it.stack * 20;
       it.el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-50%) scale(${pop.toFixed(3)})`;
       it.el.style.opacity = t < 0.7 ? '1' : String(((1 - t) / 0.3).toFixed(3));
     }

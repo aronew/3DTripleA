@@ -41,6 +41,7 @@ export const MAT_SPECS = {
   // enemy threat family: hot red / crimson-magenta, distinct from hazard orange (lava, braziers) and player cyan
   glowThreat: { color: 0x200004, emissive: 0xff2a3c, ei: 4.2, rough: 0.5, metal: 0, rim: 0 },
   glowThreatHot: { color: 0x200008, emissive: 0xff3a5a, ei: 5.5, rough: 0.4, metal: 0, rim: 0 },
+  glowVoid: { color: 0x0a0418, emissive: 0x9b5cff, ei: 4, rough: 0.4, metal: 0, rim: 0 },
   moltenEdge: { color: 0x2a0c00, emissive: 0xff8a2a, ei: 3.5, rough: 0.3, metal: 0.2, rim: 0 },
   crystal: { color: 0x3a0610, emissive: 0xff2244, ei: 2.5, rough: 0.15, metal: 0.1, rim: 0.6 },
 };

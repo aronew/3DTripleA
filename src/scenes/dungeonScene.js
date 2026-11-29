@@ -31,9 +31,10 @@ export class DungeonScene {
     const L = this.layout;
 
     // ── optional modules ──
-    const [themesM, matsM, kitM, geoM, worldM, playerM, camM, sysM, dirM, bossM, charM] = await Promise.all([
+    const [themesM, matsM, kitM, geoM, worldM, playerM, camM, sysM, dirM, bossM, charM, atmoM, lmM, lightM] = await Promise.all([
       '../art/env/themes.js', '../art/materials/index.js', '../art/env/kit.js', '../art/env/geo.js', '../game/world.js', '../game/player/player.js',
       '../render/camera.js', '../game/enemies/system.js', '../game/enemies/director.js', '../game/enemies/boss.js', '../art/characters/index.js',
+      '../art/env/atmosphere.js', '../art/env/landmarks.js', '../art/env/lighting.js',
     ].map((path) => (OPTIONAL[path] ? opt(OPTIONAL[path]) : Promise.resolve(null))));
     this.mods = { themesM, matsM, sysM, dirM, bossM };
     const theme = themesM?.THEMES?.[planet.theme] || null;
@@ -45,17 +46,23 @@ export class DungeonScene {
     const bg = new THREE.Color(theme?.background || planet.fog.color); s.background = bg;
     s.fog = new THREE.FogExp2(new THREE.Color(theme?.fog?.color || planet.fog.color), (theme?.fog?.density ?? planet.fog.density) * 0.85);
     const Lt = theme?.lights || {};
-    this.hemi = new THREE.HemisphereLight(new THREE.Color(Lt.hemi?.sky || '#4a5060'), new THREE.Color(Lt.hemi?.ground || '#120a06'), (Lt.hemi?.intensity ?? 0.55) * 1.1); s.add(this.hemi);
-    const key = this.key = new THREE.DirectionalLight(new THREE.Color(Lt.key?.color || '#ffe1c2'), Lt.key?.intensity ?? 1.6);
-    this.keyDir = new THREE.Vector3(...(Lt.key?.dir || [-0.55, 1.0, 0.42])).normalize().multiplyScalar(30);
-    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); const sc = key.shadow.camera; sc.left = -24; sc.right = 24; sc.top = 24; sc.bottom = -24; sc.near = 1; sc.far = 80; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.03;
-    s.add(key, key.target);
-    if (Lt.rim) { const rim = new THREE.DirectionalLight(new THREE.Color(Lt.rim.color), Lt.rim.intensity); rim.position.set(...Lt.rim.dir).multiplyScalar(20); s.add(rim); }
-    if (theme?.grade) s.userData.grade = theme.grade; if (theme?.bloom) s.userData.bloom = theme.bloom;
+    this.lighting = null;
+    if (theme && lightM?.applyLighting) {
+      try { this.lighting = lightM.applyLighting(s, theme, { renderer: ctx.gfx?.renderer, maxPracticals: 0, shadowHalf: 22 }); s.fog.density *= 0.85; } catch (e) { console.warn('[dungeon] applyLighting failed, using fallback lights', e); this.lighting = null; }
+    }
+    if (!this.lighting) {
+      this.hemi = new THREE.HemisphereLight(new THREE.Color(Lt.hemi?.sky || '#4a5060'), new THREE.Color(Lt.hemi?.ground || '#120a06'), (Lt.hemi?.intensity ?? 0.55) * 1.1); s.add(this.hemi);
+      const key = this.key = new THREE.DirectionalLight(new THREE.Color(Lt.key?.color || '#ffe1c2'), Lt.key?.intensity ?? 1.6);
+      this.keyDir = new THREE.Vector3(...(Lt.key?.dir || [-0.55, 1.0, 0.42])).normalize().multiplyScalar(30);
+      key.castShadow = true; key.shadow.mapSize.set(2048, 2048); const sc = key.shadow.camera; sc.left = -24; sc.right = 24; sc.top = 24; sc.bottom = -24; sc.near = 1; sc.far = 80; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.03;
+      s.add(key, key.target);
+      if (Lt.rim) { const rim = new THREE.DirectionalLight(new THREE.Color(Lt.rim.color), Lt.rim.intensity); rim.position.set(...Lt.rim.dir).multiplyScalar(20); s.add(rim); }
+      if (theme?.grade) s.userData.grade = theme.grade; if (theme?.bloom) s.userData.bloom = theme.bloom;
+    }
     if (theme?.exposure && ctx.gfx?.renderer) { this._prevExposure = ctx.gfx.renderer.toneMappingExposure; ctx.gfx.renderer.toneMappingExposure = theme.exposure; }
 
     // ── geometry + collision ──
-    this.built = buildDungeon(L, ctx, { theme, materials, kit: theme && kitM ? kitM : null, geo: geoM });
+    this.built = buildDungeon(L, ctx, { theme, materials, kit: theme && kitM ? kitM : null, geo: geoM, atmosphere: theme ? atmoM : null, landmarks: theme ? lmM?.LANDMARKS : null });
     s.add(this.built.group);
 
     // ── world + player ──
@@ -134,7 +141,8 @@ export class DungeonScene {
     this.built.update(realDt, p.pos.x, p.pos.z);
     this.hazards.update(realDt);
     this.pickups.update(realDt, p);
-    this.key.position.set(p.pos.x + this.keyDir.x, this.keyDir.y, p.pos.z + this.keyDir.z); this.key.target.position.set(p.pos.x, 0, p.pos.z);
+    if (this.lighting) { this.lighting.updateShadowFollow(p.pos); this.lighting.update?.(realDt); }
+    else { this.key.position.set(p.pos.x + this.keyDir.x, this.keyDir.y, p.pos.z + this.keyDir.z); this.key.target.position.set(p.pos.x, 0, p.pos.z); }
     this.tickMaterials?.(realDt);
   }
 
@@ -281,7 +289,7 @@ export class DungeonScene {
     try { this.world?.dispose?.(); } catch (e) { console.warn(e); }
     this.hazards?.dispose(); this.pickups?.dispose(); this.built?.dispose(); this.camRig?.dispose?.();
     if (this._prevExposure !== undefined && this.ctx.gfx?.renderer) this.ctx.gfx.renderer.toneMappingExposure = this._prevExposure;
-    this.key?.shadow?.map?.dispose();
+    this.key?.shadow?.map?.dispose(); this.lighting?.dispose?.();
     if (typeof window !== 'undefined' && window.__game?.dungeon?.scene === this) delete window.__game.dungeon;
     this.scene.clear(); this.world = null;
   }

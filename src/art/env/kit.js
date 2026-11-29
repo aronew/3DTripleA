@@ -147,10 +147,10 @@ export function pillar(theme, rng, opts = {}) {
     if (opts.fire) {
       const y = top + 0.6;
       put(g, lathe([[0.25, 0], [0.62, 0.22], [0.72, 0.42], [0.66, 0.46]], 8), M.metal, 0, y, 0);
-      put(g, lathe([[0.0, 0], [0.6, 0], [0.6, 0.04]], 8), M.glow, 0, y + 0.34, 0, 0, { cast: false });
+      put(g, lathe([[0.0, 0], [0.6, 0], [0.6, 0.04]], 8), M.embers, 0, y + 0.34, 0, 0, { cast: false });
       const f = put(g, fireGeo(), M.fire, 0, y + 0.36, 0, rng.range(0, PI), { cast: false, receive: false, s: [1.1, 1.5, 1.1] });
       f.renderOrder = 2;
-      lightMarker(g, 0, y + 2.4, 0, { color: theme.fire?.outer || theme.palette.glow, intensity: 7, distance: 11, priority: 3 });
+      lightMarker(g, 0, y + 3.4, 0, { color: theme.fire?.outer || theme.palette.glow, intensity: 6.5, distance: 13, decay: 1.3, priority: 3 });
     }
   } else {
     // jagged break + fallen drums
@@ -251,7 +251,7 @@ export function brazier(theme, rng, opts = {}) {
   for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2 + 0.3; beam(g, M.metal, [Math.cos(a) * 0.42, 0.28, Math.sin(a) * 0.42], [Math.cos(a) * 0.2, 0.28 + 0.62 * k, Math.sin(a) * 0.2], 0.07, 0.07, 0.015); }
   const y = 0.28 + 0.62 * k;
   put(g, lathe([[0.18, 0], [0.5, 0.18], [0.58, 0.34], [0.53, 0.37]], 8), M.metal, 0, y, 0);
-  put(g, lathe([[0, 0], [0.48, 0], [0.48, 0.04]], 8), M.glow, 0, y + 0.27, 0, 0, { cast: false });
+  put(g, lathe([[0, 0], [0.48, 0], [0.48, 0.04]], 8), M.embers, 0, y + 0.27, 0, 0, { cast: false });
   const f = put(g, fireGeo(), M.fire, 0, y + 0.3, 0, rng.range(0, PI), { cast: false, receive: false, s: [0.85, 1.15, 0.85] }); f.renderOrder = 2;
   if (opts.light !== false) lightMarker(g, 0, y + 0.9, 0, { color: theme.fire?.outer || theme.palette.glow, intensity: 6, distance: 8, priority: opts.priority ?? 2 });
   blob(g, M, 0, 0, 0.8);
@@ -401,5 +401,111 @@ export function banner(theme, rng, opts = {}) {
   return finish(g, 'banner');
 }
 
+// ====================================================================================================
+// WALL-FACE DETAIL (for generated rooms). Origin = wall face at floor level; detail projects toward +Z (into the room).
+// Rotate so +Z faces the walkable side. All merged per material; none are occluders (they hug the wall).
+// ====================================================================================================
+/** Framed carved panel. opts: width=1.6, height=1.7, y=0.45 (bottom), runes=false (glowing inscription), guide=true */
+export function wallPanel(theme, rng, opts = {}) {
+  const M = getThemeMaterials(theme); const g = new THREE.Group(); const W = opts.width ?? 1.6, H = opts.height ?? 1.7, y0 = opts.y ?? 0.45, D = 0.12;
+  put(g, chamferBox(W - 0.2, H - 0.2, 0.08, 0.02), opts.runes ? M.runeGlow : M.wallPanel, 0, y0 + H / 2, 0.04);
+  put(g, chamferBox(W, 0.14, D + 0.04, 0.03), M.pilaster, 0, y0 + H - 0.07, D / 2);
+  put(g, chamferBox(W + 0.1, 0.16, D + 0.08, 0.03), M.pilaster, 0, y0 + 0.08, D / 2 + 0.02);
+  for (const s of [-1, 1]) put(g, chamferBox(0.14, H, D + 0.04, 0.03), M.pilaster, s * (W / 2 - 0.07), y0 + H / 2, D / 2);
+  put(g, chamferBox(W - 0.3, 0.05, 0.05, 0.01), M.trim, 0, y0 + H - 0.2, 0.1, 0, { cast: false });
+  if (opts.guide !== false) put(g, chamferBox(W - 0.4, 0.035, 0.03, 0.005), M.guide, 0, y0 + 0.2, D + 0.03, 0, { cast: false });
+  return finish(g, 'wallPanel');
+}
+
+/** Projecting pilaster with base, trim band and capital. opts: height=2.6, width=0.6, depth=0.28 */
+export function pilaster(theme, rng, opts = {}) {
+  const M = getThemeMaterials(theme); const g = new THREE.Group(); const H = opts.height ?? 2.6, W = opts.width ?? 0.6, D = opts.depth ?? 0.28;
+  put(g, chamferBox(W + 0.16, 0.35, D + 0.14, 0.04), M.pilaster, 0, 0.175, (D + 0.14) / 2);
+  put(g, chamferBox(W, H - 0.6, D, 0.05), M.pilaster, 0, 0.35 + (H - 0.6) / 2, D / 2);
+  put(g, chamferBox(W + 0.04, 0.1, D + 0.04, 0.015), M.trim, 0, 0.55, D / 2 + 0.02);
+  put(g, chamferBox(0.05, (H - 0.6) * 0.55, 0.03, 0.008), M.guide, 0, 0.75 + (H - 0.6) * 0.275, D + 0.015, 0, { cast: false });
+  put(g, taperBox(W, D, W + 0.2, D + 0.14, 0.25, 0.03), M.pilaster, 0, H - 0.25, D / 2);
+  return finish(g, 'pilaster');
+}
+
+/** Shallow niche (blind alcove) with dark back, sill, lintel and an offering (urn or ember bowl). opts: width=1.3, height=2.0, light */
+export function alcove(theme, rng, opts = {}) {
+  const M = getThemeMaterials(theme); const g = new THREE.Group(); const W = opts.width ?? 1.3, H = opts.height ?? 2.0, D = 0.4;
+  put(g, chamferBox(W, H, 0.04, 0.01), M.grout, 0, 0.3 + H / 2, 0.02, 0, { cast: false });
+  for (const s of [-1, 1]) put(g, chamferBox(0.26, H + 0.3, D, 0.04), M.pilaster, s * (W / 2 + 0.13), (H + 0.3) / 2, D / 2);
+  put(g, chamferBox(W + 0.72, 0.3, D + 0.08, 0.05), M.pilaster, 0, H + 0.45, D / 2 + 0.02);
+  put(g, chamferBox(W + 0.2, 0.3, D + 0.1, 0.04), M.wall, 0, 0.15, D / 2 + 0.05);
+  put(g, chamferBox(W + 0.3, 0.06, 0.06, 0.01), M.trim, 0, H + 0.28, D + 0.04, 0, { cast: false });
+  const y = 0.3;
+  if (opts.offering === 'urn' || (opts.offering === undefined && rng.chance(0.5))) {
+    put(g, lathe([[0.12, 0], [0.24, 0.12], [0.26, 0.38], [0.14, 0.58], [0.18, 0.66]], 8), M.metal, 0, y, D * 0.45);
+  } else {
+    put(g, lathe([[0.1, 0], [0.32, 0.12], [0.36, 0.2]], 8), M.metal, 0, y, D * 0.45);
+    put(g, lathe([[0, 0], [0.3, 0], [0.3, 0.03]], 8), M.embers, 0, y + 0.16, D * 0.45, 0, { cast: false });
+    if (opts.light) lightMarker(g, 0, y + 0.8, D + 0.4, { color: theme.fire?.outer || theme.palette.glow, intensity: 2.5, distance: 5, priority: 0.5 });
+  }
+  return finish(g, 'alcove');
+}
+
+/** Decorative blind arch surround on a wall face with glowing keystone. opts: width=1.8 (opening), height=2.2 (spring), depth=0.3 */
+export function archFrame(theme, rng, opts = {}) {
+  const M = getThemeMaterials(theme); const g = new THREE.Group(); const W = opts.width ?? 1.8, Hs = opts.height ?? 2.2, D = opts.depth ?? 0.3, R = W / 2, P = 0.32;
+  put(g, chamferBox(W, Hs + R, 0.04, 0.01), M.grout, 0, (Hs + R) / 2, 0.02, 0, { cast: false });
+  for (const s of [-1, 1]) { put(g, chamferBox(P, Hs, D, 0.04), M.pilaster, s * (R + P / 2), Hs / 2, D / 2); put(g, chamferBox(P + 0.08, 0.12, D + 0.06, 0.02), M.trim, s * (R + P / 2), Hs - 0.06, D / 2); }
+  const shape = new THREE.Shape(); shape.absarc(0, 0, R + P, 0, PI, false); shape.lineTo(-R, 0); shape.absarc(0, 0, R, PI, 0, true); shape.lineTo(R + P, 0);
+  const eg = new THREE.ExtrudeGeometry(shape, { depth: D, bevelEnabled: false, curveSegments: 10 }); const ag = boxUV(eg.index ? eg.toNonIndexed() : eg);
+  put(g, ag, M.pilaster, 0, Hs, 0);
+  put(g, taperBox(0.26, D + 0.04, 0.4, D + 0.04, 0.42, 0.03), M.runeGlow, 0, Hs + R - 0.08, D / 2);
+  return finish(g, 'archFrame');
+}
+
+/** Wall base trim with an emissive guide line (reads as a route/edge cue). Runs along X. opts: length=2, y=0.18, glow=true */
+export function trimStrip(theme, rng, opts = {}) {
+  const M = getThemeMaterials(theme); const g = new THREE.Group(); const L = opts.length ?? 2, y = opts.y ?? 0.18;
+  put(g, chamferBox(L, 0.16, 0.08, 0.02), M.trim, 0, y, 0.04, 0, { cast: false });
+  if (opts.glow !== false) put(g, chamferBox(L - 0.04, 0.035, 0.03, 0.005), M.guide, 0, y, 0.085, 0, { cast: false });
+  return finish(g, 'trimStrip');
+}
+
+/** Flush floor sigil inlay (metal rings, spokes, lozenges; optional faint guide ring). opts: radius=1.6, spokes=6, glow=false */
+export function floorInlay(theme, rng, opts = {}) {
+  const M = getThemeMaterials(theme); const g = new THREE.Group(); const R = opts.radius ?? 1.6, n = opts.spokes ?? 6;
+  const ring = (r0, r1, mat, h = 0.016) => put(g, lathe([[r0, 0], [r1, 0], [r1, h], [r0, h]], 48, 0, false), mat, 0, 0.012 - h, 0, 0, { cast: false });
+  ring(R - 0.12, R, M.inlay); ring(R * 0.55 - 0.07, R * 0.55, M.inlay); ring(R * 0.55, R - 0.12, M.carved, 0.008);
+  if (opts.glow) ring(R * 0.55 + 0.05, R * 0.55 + 0.09, M.guide, 0.006);
+  for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2; put(g, chamferBox(0.08, 0.014, R * 0.45, 0.004), M.inlay, Math.sin(a) * R * 0.775, 0.004, Math.cos(a) * R * 0.775, a, { cast: false }); }
+  put(g, chamferBox(R * 0.35, 0.016, R * 0.35, 0.004), M.inlay, 0, 0.004, 0, PI / 4, { cast: false });
+  return finish(g, 'floorInlay');
+}
+
+/** Flush floor border band along X (metal edge + studs) — frames room edges / walkways. opts: length=2, width=0.3 */
+export function border(theme, rng, opts = {}) {
+  const M = getThemeMaterials(theme); const g = new THREE.Group(); const L = opts.length ?? 2, W = opts.width ?? 0.3;
+  put(g, chamferBox(L, 0.014, W, 0.004), M.carved, 0, 0.002, 0, 0, { cast: false });
+  for (const s of [-1, 1]) put(g, chamferBox(L, 0.018, 0.05, 0.005), M.inlay, 0, 0.004, s * (W / 2 - 0.025), 0, { cast: false });
+  for (let x = -L / 2 + 0.5; x < L / 2; x += 1) put(g, chamferBox(0.09, 0.022, 0.09, 0.008), M.inlay, x, 0.006, 0, PI / 4, { cast: false });
+  return finish(g, 'border');
+}
+
+/**
+ * One-call wall-face dressing for a straight wall run along X (face at z=0, room on +Z). opts: length (m, multiple of 2),
+ * height (wall height, default 2.6). Places pilasters every 4 m and a panel / alcove / arch between them, plus base trim.
+ */
+export function wallFace(theme, rng, opts = {}) {
+  const L = opts.length ?? 4, H = opts.height ?? 2.6; const g = new THREE.Group(); g.name = 'wallFace';
+  const bays = Math.max(1, Math.round(L / 4)); const bw = L / bays;
+  for (let i = 0; i <= bays; i++) { const p = pilaster(theme, rng, { height: Math.min(H, 3.2) }); p.position.x = -L / 2 + i * bw; g.add(p); }
+  for (let i = 0; i < bays; i++) {
+    const x = -L / 2 + (i + 0.5) * bw; const r = rng.next(); let o;
+    if (bw < 2.6) o = wallPanel(theme, rng, { width: bw - 0.9, height: Math.min(H - 0.9, 1.5) });
+    else if (r < 0.4) o = wallPanel(theme, rng, { width: Math.min(bw - 1.0, 2.0), height: Math.min(H - 0.8, 1.7), runes: rng.chance(0.35) });
+    else if (r < 0.7) o = alcove(theme, rng, { width: Math.min(bw - 1.6, 1.3), height: Math.min(H - 0.9, 1.6) });
+    else o = archFrame(theme, rng, { width: Math.min(bw - 1.8, 1.6), height: Math.min(H - 1.3, 1.6) });
+    o.position.x = x; g.add(o);
+  }
+  if (opts.trim !== false) { const t = trimStrip(theme, rng, { length: L }); g.add(t); }
+  const out = mergeStatic(g); out.name = 'wallFace'; out.userData.kit = 'wallFace'; return out;
+}
+
 /** Registry used by the viewer showcase. */
-export const KIT = { floorTile, floorField, wall, corner, pillar, arch, stairs, pitEdge, gate, brazier, emberConduit, machinery, statue, monolith, rubble, consoleProp, crystalCluster, chain, banner };
+export const KIT = { floorTile, floorField, wall, corner, pillar, arch, stairs, pitEdge, gate, brazier, emberConduit, machinery, statue, monolith, rubble, consoleProp, crystalCluster, chain, banner, wallPanel, pilaster, alcove, archFrame, trimStrip, floorInlay, border, wallFace };

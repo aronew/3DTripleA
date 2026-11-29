@@ -148,6 +148,8 @@ export class HumanoidRig extends CharacterRig {
     this.layout = new PoseLayout(cfg.poseBones);
     this.stanceData = this.layout.write(this.layout.create(), cfg.stance);
     this.runData = this.layout.write(Float32Array.from(this.stanceData), cfg.run || {});
+    this.kindData = {};
+    for (const [k, v] of Object.entries(cfg.kindPoses || {})) { const st = this.layout.write(Float32Array.from(this.stanceData), v.stance || {}); this.kindData[k] = { stance: st, run: this.layout.write(Float32Array.from(st), Object.assign({}, cfg.run, v.run || {})) }; }
     this.clipMap = {};
     for (const [name, def] of Object.entries(cfg.clips || {})) this.clipMap[name] = compileClip(this.layout, name, def, cfg.stance);
     this.aliases = cfg.aliases || {};
@@ -280,7 +282,7 @@ export class HumanoidRig extends CharacterRig {
     this.speedS += (speed - this.speedS) * Math.min(1, dt * 10);
     const runW = clamp(this.speedS / (this.cfg.runSpeed || 6), 0, 1);
     this.locoW = EASE.io(runW);
-    lerpInto(out, this.stanceData, this.runData, this.locoW);
+    const kd = this.kindData[this.weaponKind]; lerpInto(out, kd ? kd.stance : this.stanceData, kd ? kd.run : this.runData, this.locoW);
     // gait timing
     const s = speed; const moving = s > 0.35;
     const T = g.cycle[0] + (g.cycle[1] - g.cycle[0]) * clamp((s - 1) / 6, 0, 1);
@@ -440,7 +442,7 @@ export class HumanoidRig extends CharacterRig {
     // left hand on haft
     const lh = P[L.LH];
     if (lh > 0.001) {
-      const g2 = this._g2 || (this._g2 = V()); g2.set(0, W.lhGrip, 0); sock.localToWorld(g2);
+      const g2 = this._g2 || (this._g2 = V()); const ud = this.meleeModel?.userData; if (ud?.grip2v) g2.set(...ud.grip2v); else g2.set(0, ud?.grip2 ?? W.lhGrip, 0); sock.localToWorld(g2);
       sock.getWorldQuaternion(_q1); const haft = this._haft || (this._haft = V()); haft.set(0, 1, 0).applyQuaternion(_q1);
       this.bones.upperarm_l.getWorldPosition(_b);
       const dist = _b.distanceTo(g2); const reach = this.armLen1 + this.armLen2 + W.gripOffset;
@@ -471,6 +473,12 @@ export class HumanoidRig extends CharacterRig {
       if (bi.clav_l !== undefined) { P[bi.clav_l + 2] += amp * 0.5; P[bi.clav_r + 2] -= amp * 0.5; }
       P[L.PELVIS] += dx * amp * 0.15; P[L.PELVIS + 2] += dz * amp * 0.15; P[L.PELVIS + 1] -= amp * 0.06;
     }
+    if (this.weaponKind === 'gun' && state.aimLocal && !state.dead && !state.stagger) {
+      const ax = state.aimLocal.x ?? 0, az = state.aimLocal.z ?? 1;
+      if (ax * ax + az * az > 1e-4) { const ay = clamp(Math.atan2(ax, az), -1.2, 1.2); this.aimYaw = (this.aimYaw ?? 0) + (ay - (this.aimYaw ?? 0)) * 0.5;
+        if (bi.chest !== undefined) { P[bi.chest + 1] += this.aimYaw * 0.55; P[bi.spine + 1] += this.aimYaw * 0.3; P[bi.head + 1] += this.aimYaw * 0.15; }
+        P[L.W] += this.aimYaw; }
+    }
     if (clip && (clip.name.includes('heavy') || clip.name === 'charge') && state.action?.phase === 'windup') {
       const tr = Math.sin(t * 70) * 0.012 * (0.5 + 0.5 * (this.charge ?? 1));
       if (bi.chest !== undefined) { P[bi.chest + 1] += tr; P[bi.chest + 2] += tr * 0.6; }
@@ -487,15 +495,19 @@ export class HumanoidRig extends CharacterRig {
 
   // -------- loadout helpers (weapons) -----------------------------------------------------------
   onAttach(obj, socketName) {
-    if (socketName === 'hand_r' && obj.userData.weaponKind) this.weaponKind = obj.userData.weaponKind === 'glaive' ? null : obj.userData.weaponKind;
+    if (socketName === 'hand_r' && obj.userData.weaponKind) { const k = obj.userData.weaponKind; this.weaponKind = k === 'glaive' ? null : k; }
   }
   /** Gameplay hook (A): attach a melee weapon model to the right hand and select its clip set. id: glaive|hammer|... */
   setWeapon(model, id) {
     if (this.meleeModel && this.meleeModel !== model) this.detach(this.meleeModel);
     this.meleeModel = model || null;
-    const kind = String(id || model?.userData?.weaponKind || 'glaive').includes('hammer') ? 'hammer' : 'glaive';
+    const sid = String(id || ''); const mk = model?.userData?.weaponKind;
+    const kind = mk === 'gun' || /rifle|cannon|scatter|beam|gun/.test(sid) ? 'gun' : (mk === 'hammer' || sid.includes('hammer') ? 'hammer' : 'glaive');
     if (model) { model.userData.weaponKind = model.userData.weaponKind || kind; this.attach(model, 'hand_r'); }
     this.weaponKind = kind === 'glaive' ? null : kind;
+    // muzzle socket follows the primary gun when one is held, else the sidearm
+    const gm = kind === 'gun' ? model?.userData?.sockets?.muzzle : null;
+    this.sockets.muzzle = gm || this.pistol?.userData?.sockets?.muzzle || this.sockets.muzzle;
   }
   onDetach(obj) { if (obj.parent === this.sockets.hand_r && obj.userData.weaponKind) this.weaponKind = null; }
 }
