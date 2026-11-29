@@ -194,7 +194,7 @@ export class HumanoidRig extends CharacterRig {
 
     // --- 3. target pose
     this.target.set(this.loco);
-    if (clip) { sampleClip(clip, ct, this.act); this.onClipSampled?.(clip, ct, this.act, state); blendInto(this.target, this.act, 1, L, clip.upper, this.upperBones); }
+    if (clip) { sampleClip(clip, ct, this.act); this._wrapAngles(this.act); this.onClipSampled?.(clip, ct, this.act, state); blendInto(this.target, this.act, 1, L, clip.upper, this.upperBones); }
     if (!clip || clip.upper) this.target[L.FEETW] = 0;
 
     // --- 4. cross-fade on source change
@@ -205,7 +205,11 @@ export class HumanoidRig extends CharacterRig {
         this.fadeDur = src === null ? (prev === 'dash' ? 0.12 : 0.2) : (clip.fadeIn ?? (src === 'death' || src === 'stagger' ? 0.1 : 0.07));
       }
     }
-    if (this.fade < 1) { this.fade = Math.min(1, this.fade + dt / this.fadeDur); lerpInto(this.final, this.fadeFrom, this.target, EASE.io(this.fade)); }
+    if (this.fade < 1) {
+      this.fade = Math.min(1, this.fade + dt / this.fadeDur); const e = EASE.io(this.fade);
+      lerpInto(this.final, this.fadeFrom, this.target, e);
+      for (const i of this.angCh) this.final[i] = this.fadeFrom[i] + wrapPi(this.target[i] - this.fadeFrom[i]) * e;
+    }
     else this.final.set(this.target);
     this.firstFrame = false;
     const P = this.final;
@@ -228,6 +232,10 @@ export class HumanoidRig extends CharacterRig {
     // --- springs
     this._springs(dt);
   }
+
+  // yaw-like channels that may spin past 360 inside a clip are wrapped so cross-fades never unwind a spin
+  get angCh() { return this._angCh || (this._angCh = [this.layout.bi.hips + 1, this.layout.W].filter((x) => x >= 0)); }
+  _wrapAngles(P) { for (const i of this.angCh) P[i] = wrapPi(P[i]); }
 
   // ---------------------------------------------------------------------------------------------
   _measure(dt) {
@@ -353,7 +361,7 @@ export class HumanoidRig extends CharacterRig {
       } else { _t.copy(ft.cur); ty = ft.cur.y - gy; }
       _t.y = gy + this.ankleY + Math.max(0, ty); // ground clamp
       // pole: knee forward along foot yaw, slightly outward
-      const yaw = fw > 0.5 ? this.yaw : ft.yaw;
+      const yaw = fw > 0.5 ? this.yaw + P[L.bi.hips + 1] * fw : ft.yaw;
       _pole.set(Math.sin(yaw) + Math.cos(yaw) * 0.12 * ft.sx, 0, Math.cos(yaw) - Math.sin(yaw) * 0.12 * ft.sx);
       const thigh = this.bones['thigh_' + s], shin = this.bones['shin_' + s], foot = this.bones['foot_' + s];
       const r = solveTwoBone(thigh, shin, foot, _t, _pole, this.thighLen, this.shinLen, 1);

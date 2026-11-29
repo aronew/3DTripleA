@@ -17,7 +17,7 @@ export const PROJECTILE_DEFS = {
 /** @type {Record<string, any>} */
 export const ENEMY_DEFS = {
   husk: {
-    type: 'husk', name: 'Ash Husk', planet: [1], role: 'melee', weight: 'small', cost: 1, minDepth: 0, maxPerWave: 8,
+    type: 'husk', tier: 'fodder', name: 'Ash Husk', planet: [1], role: 'melee', weight: 'small', cost: 1, minDepth: 0, maxPerWave: 8,
     hp: 60, armor: 0, resist: { physical: 0, ember: 0.15, arc: 0, void: 0 }, poise: 18, mass: 1, radius: 0.45, height: 1.7,
     speed: 4.3, accel: 24, turnRate: 9, aggroRange: 16, flinch: true, flinchTime: 0.3, staggerTime: 1.1,
     ringRange: 3.4, color: 0x7a5a48,
@@ -29,7 +29,7 @@ export const ENEMY_DEFS = {
     ],
   },
   warden_spitter: {
-    type: 'warden_spitter', name: 'Warden Spitter', planet: [1], role: 'ranged', weight: 'small', cost: 2, minDepth: 0, maxPerWave: 4,
+    type: 'warden_spitter', tier: 'standard', name: 'Warden Spitter', planet: [1], role: 'ranged', weight: 'small', cost: 2, minDepth: 0, maxPerWave: 4,
     hp: 45, armor: 0, resist: { physical: 0, ember: 0.5, arc: 0, void: 0 }, poise: 14, mass: 0.9, radius: 0.42, height: 1.6,
     speed: 3.6, accel: 20, turnRate: 7, aggroRange: 18, flinch: true, flinchTime: 0.3, staggerTime: 1.0,
     keepRange: [6.5, 10.5], fleeRange: 4.8, color: 0x5a4a3a,
@@ -41,7 +41,7 @@ export const ENEMY_DEFS = {
     ],
   },
   brute: {
-    type: 'brute', name: 'Slag Brute', planet: [1], role: 'heavy', weight: 'heavy', cost: 5, minDepth: 1, maxPerWave: 2,
+    type: 'brute', tier: 'elite', name: 'Slag Brute', planet: [1], role: 'heavy', weight: 'heavy', cost: 5, minDepth: 1, maxPerWave: 2,
     hp: 260, armor: 25, resist: { physical: 0.1, ember: 0.3, arc: 0, void: 0 }, poise: 90, mass: 4, radius: 0.95, height: 2.6,
     speed: 2.8, accel: 12, turnRate: 3.5, aggroRange: 18, flinch: false, staggerTime: 1.8, wallStun: 2.2,
     color: 0x4a3a32,
@@ -54,7 +54,7 @@ export const ENEMY_DEFS = {
     ],
   },
   swarmling: {
-    type: 'swarmling', name: 'Cinder Swarmling', planet: [1], role: 'swarm', weight: 'small', cost: 0.5, minDepth: 0, maxPerWave: 10,
+    type: 'swarmling', tier: 'fodder', name: 'Cinder Swarmling', planet: [1], role: 'swarm', weight: 'small', cost: 0.5, minDepth: 0, maxPerWave: 10,
     hp: 14, armor: 0, resist: { physical: 0, ember: 0.5, arc: 0, void: 0 }, poise: 4, mass: 0.4, radius: 0.32, height: 0.7,
     speed: 6.2, accel: 30, turnRate: 12, aggroRange: 20, flinch: true, flinchTime: 0.2, staggerTime: 0.6,
     ringRange: 3.2, color: 0x6a2a1a,
@@ -64,7 +64,7 @@ export const ENEMY_DEFS = {
     ],
   },
   sentinel: {
-    type: 'sentinel', name: 'Basalt Sentinel', planet: [1], role: 'melee', weight: 'medium', cost: 3, minDepth: 1, maxPerWave: 3,
+    type: 'sentinel', tier: 'standard', name: 'Basalt Sentinel', planet: [1], role: 'melee', weight: 'medium', cost: 3, minDepth: 1, maxPerWave: 3,
     hp: 140, armor: 20, resist: { physical: 0.1, ember: 0.2, arc: -0.1, void: 0 }, poise: 60, mass: 2.2, radius: 0.6, height: 2.1,
     speed: 2.7, accel: 14, turnRate: 2.4, aggroRange: 16, flinch: false, staggerTime: 1.4,
     shield: { arc: 120 * D, damageMult: 0.25, poiseMult: 0.3 }, ringRange: 3.6, color: 0x3c3f46,

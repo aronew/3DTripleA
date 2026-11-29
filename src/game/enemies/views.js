@@ -11,7 +11,7 @@ function shapeGeometry(s) {
   else if (s.type === 'sector') g = new THREE.CircleGeometry(s.r, 32, -Math.PI / 2 - s.angle / 2, s.angle);
   else { // capsule line
     const w = s.width / 2; const shp = new THREE.Shape(); shp.moveTo(-w, 0); shp.lineTo(-w, s.len); shp.absarc(0, s.len, w, Math.PI, 0, true); shp.lineTo(w, 0); shp.absarc(0, 0, w, 0, -Math.PI, true);
-    g = new THREE.ShapeGeometry(shp, 8); g.scale(1, -1, 1); // local +Y → after rotateX(-π/2) maps to +Z
+    g = new THREE.ShapeGeometry(shp, 8); // local +Y → after rotateX(+π/2) maps to +Z
   }
   if (s.type === 'line') g.rotateX(Math.PI / 2); else g.rotateX(-Math.PI / 2);
   return g;
@@ -24,7 +24,7 @@ export class EnemyViews {
     this.tele = new Map(); this.proj = new Map(); this.dbg = new Map();
     this.debugHitboxes = (sys.ctx?.params?.get?.('debug') || '').includes('hitboxes');
     this.orbGeo = new THREE.SphereGeometry(1, 12, 10); this.orbMat = new THREE.MeshBasicMaterial({ color: 0xff7a1a, toneMapped: false });
-    this.dbgMat = new THREE.MeshBasicMaterial({ color: 0xff0040, wireframe: true, transparent: true, opacity: 0.8, depthWrite: false });
+    this.dbgMat = new THREE.MeshBasicMaterial({ color: 0xff0040, wireframe: true, side: THREE.DoubleSide, transparent: true, opacity: 0.8, depthWrite: false });
     this.offs = [sys.events.on('telegraph:cancel', (p) => { for (const [id, v] of this.tele) if (v.owner === p.entity && (p.id == null || p.id === id)) this._dropTele(id); })];
   }
   _dropTele(id) { const v = this.tele.get(id); if (!v) return; this.group.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); this.tele.delete(id); }
@@ -35,7 +35,7 @@ export class EnemyViews {
       for (const tg of sys.telegraphs) {
         live.add(tg.id); let v = this.tele.get(tg.id);
         if (!v) {
-          const mat = new THREE.MeshBasicMaterial({ color: tg.color ?? 0xd2243a, transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 });
+          const mat = new THREE.MeshBasicMaterial({ color: tg.color ?? 0xd2243a, transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
           const mesh = new THREE.Mesh(shapeGeometry(tg.shape), mat); mesh.position.set(tg.shape.x, 0.03, tg.shape.z); mesh.rotation.y = tg.shape.type === 'sector' || tg.shape.type === 'line' ? tg.shape.facing : 0; mesh.renderOrder = 5;
           this.group.add(mesh); v = { mesh, owner: tg.owner }; this.tele.set(tg.id, v);
         }

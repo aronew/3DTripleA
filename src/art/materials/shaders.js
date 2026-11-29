@@ -26,12 +26,16 @@ export function moltenMaterial(opts = {}) {
   const m = new THREE.ShaderMaterial({
     uniforms: withFog({ uTime: MAT_TIME, uHot: { value: col(o.hot) }, uMid: { value: col(o.mid) }, uCrust: { value: col(o.crust) }, uInt: { value: o.intensity },
       uFlow: { value: new THREE.Vector2(...o.flow) }, uSpeed: { value: o.speed }, uScale: { value: o.scale }, uCrustAmt: { value: o.crustAmount } }),
-    vertexShader: /* glsl */`varying vec3 vW; ${FOG_V[0]}
+    vertexShader: /* glsl */`varying vec3 vW; 
+${FOG_V[0]}
+
       void main(){ vec4 w = modelMatrix * vec4(position,1.0);
         #ifdef USE_INSTANCING
           w = modelMatrix * instanceMatrix * vec4(position,1.0);
         #endif
-        vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; ${FOG_V[1]} }`,
+        vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; 
+${FOG_V[1]}
+ }`,
     fragmentShader: /* glsl */`uniform float uTime; uniform vec3 uHot, uMid, uCrust; uniform float uInt, uSpeed, uScale, uCrustAmt; uniform vec2 uFlow; varying vec3 vW;
       #include <fog_pars_fragment>
       ${NOISE}
@@ -87,11 +91,15 @@ export function energyFlowMaterial(opts = {}) {
   const o = { color: '#3fe3ff', base: 1.4, pulse: 2.6, speed: 2.0, spacing: 3.0, axis: [1, 0, 0], ...opts };
   const m = new THREE.ShaderMaterial({
     uniforms: withFog({ uTime: MAT_TIME, uCol: { value: col(o.color) }, uBase: { value: o.base }, uPulse: { value: o.pulse }, uSpeed: { value: o.speed }, uSpacing: { value: o.spacing }, uAxis: { value: new THREE.Vector3(...o.axis) } }),
-    vertexShader: /* glsl */`varying vec3 vW; ${FOG_V[0]} void main(){ vec4 w = modelMatrix * vec4(position,1.0);
+    vertexShader: /* glsl */`varying vec3 vW; 
+${FOG_V[0]}
+ void main(){ vec4 w = modelMatrix * vec4(position,1.0);
         #ifdef USE_INSTANCING
           w = modelMatrix * instanceMatrix * vec4(position,1.0);
         #endif
-        vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; ${FOG_V[1]} }`,
+        vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; 
+${FOG_V[1]}
+ }`,
     fragmentShader: /* glsl */`uniform float uTime, uBase, uPulse, uSpeed, uSpacing; uniform vec3 uCol, uAxis; varying vec3 vW;
       #include <fog_pars_fragment>
       void main(){ float s = dot(vW, uAxis) - uTime*uSpeed; float p = pow(0.5+0.5*sin(s/uSpacing*6.2831), 6.0);
@@ -126,7 +134,11 @@ export function hazeMaterial(opts = {}) {
   const o = { color: '#ff6a1a', intensity: 0.35, speed: 0.15, scale: 0.35, ...opts };
   const m = new THREE.ShaderMaterial({
     uniforms: withFog({ uTime: MAT_TIME, uCol: { value: col(o.color) }, uInt: { value: o.intensity }, uSpeed: { value: o.speed }, uScale: { value: o.scale } }),
-    vertexShader: /* glsl */`varying vec2 vUv; varying vec3 vW; ${FOG_V[0]} void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; ${FOG_V[1]} }`,
+    vertexShader: /* glsl */`varying vec2 vUv; varying vec3 vW; 
+${FOG_V[0]}
+ void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; 
+${FOG_V[1]}
+ }`,
     fragmentShader: /* glsl */`uniform float uTime, uInt, uSpeed, uScale; uniform vec3 uCol; varying vec2 vUv; varying vec3 vW;
       #include <fog_pars_fragment>
       ${NOISE}

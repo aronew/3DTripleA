@@ -39,7 +39,7 @@ export function initCombatant(e, o = {}) {
   return e;
 }
 
-export function statusStacks(e, id) { return e.statuses?.get(id)?.stacks || 0; }
+export function statusStacks(e, id) { const r = e.statuses?.get(id); return r ? (r.stacks ?? 1) : 0; }
 
 /** Armor after Corrode shred (never negative). */
 export function effectiveArmor(e) {
@@ -62,7 +62,9 @@ export function computeDamage(hit, target) {
   const el = hit.element || 'physical';
   const resist = Math.min(0.9, target.resist?.[el] || 0);
   const armor = (hit.tags && hasTag(hit, 'trueDamage')) ? 0 : effectiveArmor(target);
-  let d = base * (hit.crit ? COMBAT.critMult : 1) * (1 - resist) * (COMBAT.armorK / (COMBAT.armorK + armor)) * damageTakenMult(target);
+  let d = base * (hit.crit ? (hit.critMult ?? COMBAT.critMult) : 1) * (1 - resist) * (COMBAT.armorK / (COMBAT.armorK + armor)) * damageTakenMult(target);
+  // attacker bonuses vs targets carrying a status (meta stat vsStatus: {burn:1.2, ...})
+  if (hit.vsStatus) for (const k in hit.vsStatus) if (statusStacks(target, k) > 0) d *= hit.vsStatus[k];
   return Math.max(COMBAT.minDamage, Math.round(d));
 }
 

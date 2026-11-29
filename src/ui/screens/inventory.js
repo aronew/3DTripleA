@@ -29,11 +29,19 @@ export default class InventoryScreen extends Screen {
     if (this.sort === 'rarity') pack.sort((a, b) => (RANK[b.rarity] ?? 0) - (RANK[a.rarity] ?? 0) || b.level - a.level);
     else if (this.sort === 'slot') pack.sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot) || (RANK[b.rarity] ?? 0) - (RANK[a.rarity] ?? 0));
     const grid = h('div', { class: 'igrid', role: 'grid', 'aria-label': 'Pack' });
-    for (let i = 0; i < inv.capacity; i++) { const it = pack[i]; grid.append(it ? itemTile(it, { onClick: () => this.act(it) }) : h('div', { class: 'itile empty' })); }
+    const relq = new Set(this.meta.run()?.reliquary || []); const runLoot = new Set(this.meta.run()?.loot || []);
+    for (let i = 0; i < inv.capacity; i++) {
+      const it = pack[i]; if (!it) { grid.append(h('div', { class: 'itile empty' })); continue; }
+      const t = itemTile(it, { onClick: () => this.act(it), label: relq.has(it.id) ? 'protected by Reliquary' : runLoot.has(it.id) ? 'found this run, at risk' : '' });
+      if (relq.has(it.id)) t.append(h('span', { class: 'eq', style: { left: 'auto', right: '.15em', top: 'auto', bottom: '.1em', color: 'var(--brass)' }, title: 'Reliquary: kept on death' }, '◆R'));
+      else if (runLoot.has(it.id)) t.append(h('span', { class: 'eq', style: { color: 'var(--bad)', top: 'auto', bottom: '.9em' }, title: 'Found this run: lost on death' }, '!'));
+      grid.append(t);
+    }
     const mid = h('div', null, h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '.4em' } }, h('div', { class: 't-eyebrow' }, `Pack ${pack.length} / ${inv.capacity}`), h('span', { class: 't-dim', style: { fontSize: '.75em' } }, `Sorted by ${this.sort}`)), grid);
     this.tipWrap = h('div', { style: { minHeight: '20em' } });
     const body = h('div', { class: 'inv', style: { gridTemplateColumns: 'auto auto auto' } }, eq, mid, this.tipWrap);
-    const hint = [{ intent: 'confirm', label: 'Equip / unequip' }, { intent: 'alt', label: 'Salvage' }, { intent: 'alt2', label: 'Sort' }, { intent: 'back', label: 'Close' }];
+    const run = this.meta.run(); const keep = this.meta.hubPerks()?.reliquaryKeep || 1;
+    const hint = [{ intent: 'confirm', label: 'Equip / unequip' }, { intent: 'alt', label: 'Salvage' }, run ? { intent: 'alt2', label: `Reliquary (${(run.reliquary || []).length}/${keep})` } : null, { intent: 'tabNext', label: 'Sort' }, { intent: 'back', label: 'Close' }].filter(Boolean);
     return h('div', { class: 'screen dim' }, frame({ eyebrow: this.meta.run() ? 'Expedition pack' : 'The Last Ember', title: 'Inventory', tabs: walletBar(this.meta), body, foot: this.hints(hint) }));
   }
   onMount() { this.onFocus(this.focusEl); }
@@ -61,5 +69,15 @@ export default class InventoryScreen extends Screen {
     if (r?.ok) this.ui.toast(`Salvaged: ${Object.entries(r.materials || {}).map(([k, v]) => `+${v} ${MAT_LABEL[k] || k}`).join(', ')}`, { kind: 'good' });
     this.rerender();
   }
-  alt2() { this.sort = this.sort === 'rarity' ? 'slot' : this.sort === 'slot' ? 'none' : 'rarity'; this.rerender(); }
+  tab() { this.sort = this.sort === 'rarity' ? 'slot' : this.sort === 'slot' ? 'none' : 'rarity'; this.rerender(); }
+  /** Toggle Reliquary protection (kept on death) for run-found loot → ctx.meta.setReliquary. */
+  alt2() {
+    const run = this.meta.run(); const it = this.sel; if (!run || !it) return;
+    if (!(run.loot || []).includes(it.id)) { this.ui.toast('Only items found this expedition need the Reliquary', { kind: 'danger' }); return; }
+    const keep = this.meta.hubPerks()?.reliquaryKeep || 1; let ids = [...(run.reliquary || [])];
+    if (ids.includes(it.id)) ids = ids.filter((x) => x !== it.id); else { if (ids.length >= keep) ids.shift(); ids.push(it.id); }
+    const r = this.meta.m?.setReliquary?.(ids);
+    if (r?.ok) this.ui.toast(ids.includes(it.id) ? `${it.name} will be kept if you fall` : `${it.name} removed from the Reliquary`);
+    this.rerender();
+  }
 }

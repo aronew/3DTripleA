@@ -17,7 +17,7 @@ export class Enemy {
   /** @param {import('./system.js').EnemySystem} sys */
   constructor(sys, def, x, z, opts = {}) {
     this.sys = sys; this.world = sys.world; this.def = def; this.type = def.type;
-    this.id = opts.id ?? sys.nextId(this.type);
+    this.id = opts.id ?? sys.nextId(this.type); this.tier = opts.tier || def.tier || 'standard'; this.name = def.name;
     this.kind = opts.kind || 'enemy'; this.team = 'enemy';
     this.pos = new THREE.Vector3(x, 0, z); this.vel = new THREE.Vector3(); this.knock = new THREE.Vector3();
     this.worldManaged = false; // GameWorld: this entity integrates, separates and ticks statuses itself (EnemySystem)

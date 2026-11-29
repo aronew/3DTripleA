@@ -15,6 +15,11 @@ describe('damage rules', () => {
     expect(computeDamage(hit({ damage: 20, element: 'physical' }), t)).toBe(20);
   });
   it('crit multiplies', () => { expect(computeDamage(hit({ damage: 20, crit: true }), mk())).toBe(Math.round(20 * COMBAT.critMult)); });
+  it('hit.critMult overrides and vsStatus multiplies only vs afflicted targets', () => {
+    expect(computeDamage(hit({ damage: 20, crit: true, critMult: 1.5 }), mk())).toBe(30);
+    const t = mk(); expect(computeDamage(hit({ damage: 20, vsStatus: { burn: 1.5 } }), t)).toBe(20);
+    applyStatus(t, { id: 'burn' }); expect(computeDamage(hit({ damage: 20, vsStatus: { burn: 1.5 } }), t)).toBe(Math.round(20 * 1.5));
+  });
   it('min damage is 1 for positive hits, 0 for zero hits', () => {
     expect(computeDamage(hit({ damage: 0.2 }), mk({ armor: 1000 }))).toBe(1); expect(computeDamage(hit({ damage: 0 }), mk())).toBe(0);
   });

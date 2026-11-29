@@ -81,6 +81,11 @@ export class GameWorld {
     }
     return best;
   }
+  _nearestExcluding(x, z, maxR, team, excl) {
+    let best = null, bd = maxR * maxR;
+    for (const e of this.entities) { if (!e.alive || excl.has(e) || e.team !== team) continue; const dx = e.pos.x - x, dz = e.pos.z - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = e; } }
+    return best;
+  }
   /** Characters that are hostile to `team`. */
   hostilesOf(team) { return team === 'player' ? this.enemies : (this.player ? [this.player] : []); }
 
@@ -137,11 +142,16 @@ export class GameWorld {
     if (result.killed && managed) this._onKilled(target, hit);
     // Shock chains: an arc hit on an already-shocked target jumps to the nearest other hostile.
     if (hit.element === 'arc' && wasStacks >= 2 && !hasTag(hit, 'chain') && result.damage > 0) {
-      const other = this.nearest(target.pos.x, target.pos.z, STATUS_DEFS.shock.chainRange, target.team, target);
-      if (other) {
+      const jumps = 1 + (hit.attacker?.procs?.sum?.('status_apply', 'chain_extra') || 0);
+      const used = this._chainUsed || (this._chainUsed = new Set()); used.clear(); used.add(target);
+      for (let j = 0; j < jumps; j++) {
+      const other = this._nearestExcluding(target.pos.x, target.pos.z, STATUS_DEFS.shock.chainRange, target.team, used);
+      if (!other) break; used.add(other);
+      {
         const dx = other.pos.x - target.pos.x, dz = other.pos.z - target.pos.z, l = Math.hypot(dx, dz) || 1;
         this.events?.emit('shock:chain', { from: target, to: other });
         this.dealHit(other, { attacker: hit.attacker, damage: shockChainDamage(result.damage), element: 'arc', poiseDamage: 4, knockback: 1, dir: { x: dx / l, z: dz / l }, hitstop: 0, status: { id: 'shock', stacks: 1 }, tags: ['chain'] });
+      }
       }
     }
     return result;
@@ -206,7 +216,8 @@ export class GameWorld {
           if (dx * dx + dz * dz > rr * rr) continue;
           p.hitSet.add(e.id);
           const hit = { ...p.hit, attacker: p.owner, dir: { x: p.dirX, z: p.dirZ } };
-          this.dealHit(e, hit, { x: p.x, y: p.y, z: p.z });
+          const res = this.dealHit(e, hit, { x: p.x, y: p.y, z: p.z });
+          p.onHitEntity?.(e, res, p);
           if (p.pierce-- <= 0) { this._killProjectile(p, true); break; }
         }
         if (p.traveled >= p.range) this._killProjectile(p, false);

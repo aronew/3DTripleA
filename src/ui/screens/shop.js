@@ -12,7 +12,7 @@ export default class ShopScreen extends Screen {
     if (this.tabIdx === 0) {
       list.append(h('div', { class: 't-eyebrow' }, 'Wares'));
       for (const e of shop.items) {
-        const li = h('button', { class: 'li interactive' + (e.sold ? ' locked' : ''), type: 'button', 'data-focus': '', 'data-key': e.key }, itemTile(e.item, { key: 'x' + e.key }), h('div', null, h('div', { class: 'lt', style: { color: 'var(--rc)' }, vars: { '--rc': '' } }, e.item.name), h('div', { class: 'ld' }, rarityTag(e.item), ` · Lv ${e.item.level}`)), e.sold ? h('span', { class: 't-faint t-caps', style: { fontSize: '.75em' } }, 'Sold') : priceEl({ scrip: e.price }, w));
+        const li = h('button', { class: 'li interactive' + (e.sold ? ' locked' : ''), type: 'button', 'data-focus': '', 'data-key': e.key }, itemTile(e.item, { key: 'x' + e.key }), h('div', null, h('div', { class: 'lt' }, e.item.name), h('div', { class: 'ld' }, rarityTag(e.item), ` · Lv ${e.item.level}`)), e.sold ? h('span', { class: 't-faint t-caps', style: { fontSize: '.75em' } }, 'Sold') : priceEl({ scrip: e.price }, w));
         li.querySelector('.itile').removeAttribute('data-focus'); li._item = e.item; li._entry = e;
         li.addEventListener('click', () => this.buy(e)); list.append(li);
       }

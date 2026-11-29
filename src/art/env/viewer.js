@@ -30,13 +30,13 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.3, 260);
 const rng = new RNG('lab:' + theme.id);
 
+const tx = +(q.get('tx') || 0), tz = +(q.get('tz') || 0);
 let arena = null; let focus = new THREE.Vector3();
 if (VIEW === 'kit') buildKitShowcase(); else { arena = buildArena(theme, rng); scene.add(arena.group); }
 if (q.get('dummy') !== '0') addDummies();
 const L = applyLighting(scene, theme, { bounds: arena?.bounds || { minX: -12, maxX: 12, minZ: -10, maxZ: 10 }, renderer: gfx.renderer, shadowSize: gfx.quality.shadowSize, shadowHalf: VIEW === 'kit' ? 18 : 15 });
 
 // cameras
-const tx = +(q.get('tx') || 0), tz = +(q.get('tz') || (VIEW === 'kit' ? 0 : 0));
 let controls = null;
 function setGameCam(x, z) { const pitch = THREE.MathUtils.degToRad(55), d = +(q.get('dist') || 20); camera.fov = 36; camera.position.set(x, Math.sin(pitch) * d, z + Math.cos(pitch) * d); camera.lookAt(x, 0, z); camera.updateProjectionMatrix(); }
 if (CAM === 'game') setGameCam(tx, tz);

@@ -13,7 +13,7 @@ import { TOKEN_CAPS } from './tokens.js';
 const D = Math.PI / 180;
 export const BOSS_DEFS = {
   anvil_sovereign: {
-    type: 'anvil_sovereign', name: 'The Anvil Sovereign', planet: [1], role: 'boss', weight: 'boss',
+    type: 'anvil_sovereign', tier: 'boss', name: 'The Anvil Sovereign', planet: [1], role: 'boss', weight: 'boss',
     hp: 2400, armor: 30, resist: { physical: 0.1, ember: 0.6, arc: 0, void: 0 }, poise: 320, mass: 40, radius: 1.6, height: 5.2,
     speed: 2.3, accel: 8, turnRate: 2.0, aggroRange: 40, flinch: false, staggerTime: 3.2, punishMult: 1.4, color: 0x3a2c26,
     phaseAt: [0.66, 0.33], transitionTime: 1.8, arenaRadius: 13,
@@ -63,7 +63,6 @@ export class AnvilSovereign extends Enemy {
     if (!sys.tokens.caps.boss) sys.tokens.caps.boss = { ...TOKEN_CAPS.boss };
     sys.emit('boss:spawn', { boss: this, name: def.name });
   }
-  get name() { return this.def.name; }
   /** For UI: HP/phase/stagger bar. */
   ui() { return { name: this.def.name, hp: this.hp, maxHp: this.maxHp, phase: this.phase, stagger: 1 - Math.max(0, this.poise) / this.maxPoise, staggered: this.state === 'stagger', enraged: this.enraged, transitioning: this.state === 'phase' }; }
 

@@ -9,8 +9,8 @@ export default class RunEndScreen extends Screen {
   constructor(ui, opts) {
     super(ui, opts); this.pauses = opts.pauses ?? true;
     const m = this.meta.m; const run = m?.run;
-    this.planet = opts.planet || run?.planet; this.depth = opts.depth ?? run?.maxDepth ?? run?.depth;
-    this.time = opts.time ?? (run ? (Date.now() - (run.startedAt || Date.now())) / 1000 : null);
+    this.planet = opts.planet || run?.planet || ui.runPlanet; this.depth = opts.depth ?? run?.maxDepth ?? run?.depth;
+    this.time = opts.time ?? (ui.runStart ? (performance.now() - ui.runStart) / 1000 : null);
     let summary = opts.summary || null;
     if (!summary && run && !opts.preview) { try { summary = m.endRun({ died: opts.outcome !== 'victory' }); } catch (e) { console.warn(e); } }
     this.s = this.meta.runSummary({ ...(summary ? { summary } : {}), outcome: opts.outcome || (summary ? (summary.died ? 'death' : 'victory') : 'death'), planet: this.planet, depth: this.depth, time: this.time, killedBy: opts.killedBy });
