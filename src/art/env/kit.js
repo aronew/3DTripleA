@@ -423,7 +423,7 @@ export function pilaster(theme, rng, opts = {}) {
   put(g, chamferBox(W + 0.16, 0.35, D + 0.14, 0.04), M.pilaster, 0, 0.175, (D + 0.14) / 2);
   put(g, chamferBox(W, H - 0.6, D, 0.05), M.pilaster, 0, 0.35 + (H - 0.6) / 2, D / 2);
   put(g, chamferBox(W + 0.04, 0.1, D + 0.04, 0.015), M.trim, 0, 0.55, D / 2 + 0.02);
-  put(g, chamferBox(0.05, (H - 0.6) * 0.55, 0.03, 0.008), M.guide, 0, 0.75 + (H - 0.6) * 0.275, D + 0.015, 0, { cast: false });
+  put(g, chamferBox(0.035, (H - 0.6) * 0.4, 0.02, 0.006), M.guide, 0, 0.8 + (H - 0.6) * 0.2, D + 0.01, 0, { cast: false });
   put(g, taperBox(W, D, W + 0.2, D + 0.14, 0.25, 0.03), M.pilaster, 0, H - 0.25, D / 2);
   return finish(g, 'pilaster');
 }

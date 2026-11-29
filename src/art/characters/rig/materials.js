@@ -71,7 +71,7 @@ if (uDissolve > 0.0) { float n = chNoise(vCharPos*9.0)*0.7 + chNoise(vCharPos*23
   totalEmissiveRadiance += uRim.rgb * (chF * uRim.a);
   if (uDissolve > 0.0) totalEmissiveRadiance += vec3(4.0,1.4,0.3) * (1.0 - smoothstep(0.0, 0.06, chDis)); }`)
     .replace('#include <opaque_fragment>', `{ vec3 chV2 = normalize(vViewPosition); float chF2 = 1.0 - clamp(abs(dot(normal, chV2)), 0.0, 1.0);
-  outgoingLight += uTint.rgb * uTint.a * (0.45 + 2.2 * chF2 * chF2); }
+  outgoingLight += uTint.rgb * uTint.a * (0.03 + 2.2 * chF2 * chF2 * chF2); }
 #include <opaque_fragment>`);
 }
 

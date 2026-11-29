@@ -135,7 +135,7 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
 
   const walkOrPit = (t) => isWalkableTile(t) || t === T.PIT || t === T.PILLAR;
   const floorVariant = (x, y) => { const h = ((x * 73856093) ^ (y * 19349663)) >>> 0; return h % 11 === 0 ? 'cracked' : (h >> 3) % 3 === 0 ? 'alt' : 'plain'; };
-  const floorMat = { plain: M.floor, alt: M.floorAlt || M.floor, cracked: M.floorCracked || M.floor, border: M.carved || M.floorAlt || M.floor, aisle: M.floorTrim || M.floorAlt || M.floor };
+  const floorMat = { plain: M.floor, alt: M.floorAlt || M.floor, cracked: M.floorCracked || M.floor, border: M.carved || M.floorAlt || M.floor, aisle: M.floorAlt || M.floor };
 
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = tiles[at(x, y)]; if (t === T.VOID) continue;

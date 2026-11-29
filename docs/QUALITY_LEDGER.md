@@ -29,11 +29,11 @@ Environment cohesion · Materials · Lighting · VFX · UI hierarchy · Audio ·
 | G1-16 | S4 | Tooling | __game.stats().drawCalls reported only last (post) pass | stats() | Lead | fixed | renderer.info.autoReset=false + per-frame reset |
 | G1-17 | S4 | FX | Telegraph decals linger ~4 frames after hit lands | sheet_husk.png | E | open | critic_g/sheet_husk.png |
 | V1-01 | S1 | FX | Telegraph fill near-opaque orange (brute slam ~35% screen) buries player/enemies | lab, enemies=brute:1, fight | E | open | captures/tmp/critic_v_lab_08.png |
-| V1-02 | S1 | Character | Warden unreadable at gameplay distance: grey cone, hairline cyan, vanishes under boss | dungeon kharon seed3 r0; boss | B (+D occlusion silhouette) | open | critic_v_dun_kharon_r0.png, critic_v_boss_27.png |
+| V1-02 | S1 | Character | Warden unreadable at gameplay distance: grey cone, hairline cyan, vanishes under boss | dungeon kharon seed3 r0; boss | B (+D occlusion silhouette) | fixed-pending-review (B) | critic_v_dun_kharon_r0.png, critic_v_boss_27.png |; after: captures/tmp/b_before_after_crowd.png
 | V1-03 | S2 | World | Generated dungeon rooms near-empty/flat; wall faces unseen; props barely used; Varn walls = floor texture; bare boss arenas | dungeon varn seed3 teleportToRoom(1/4/8) | G + D | open | critic_v_dun_sheet.jpg |
 | V1-04 | S2 | Palette | One orange for enemy eyes/projectiles, player hits, braziers, lava; player FX white/gold not cyan | crowd capture | E (player FX), B/C (enemy emissive) | open | critic_v_crowd2_03.png |
-| V1-05 | S2 | Character | Boss/enemy hit flash floods mesh flat orange (albedo override) | kharon seed3 boss, attack | B (setTint) | open | critic_v_boss_27.png |
-| V1-06 | S2 | Animation | Run reads as gliding; no stride visible under cloak; glaive carried horizontal | lab run | B (+A carry state) | open | critic_v_motion_run_zoom.jpg |
+| V1-05 | S2 | Character | Boss/enemy hit flash floods mesh flat orange (albedo override) | kharon seed3 boss, attack | B (setTint) | fixed-pending-review (B) | critic_v_boss_27.png |; after: captures/tmp/b_before_after_flash.png
+| V1-06 | S2 | Animation | Run reads as gliding; no stride visible under cloak; glaive carried horizontal | lab run | B (+A carry state) | fixed-pending-review (B) | critic_v_motion_run_zoom.jpg |; after: captures/tmp/b_strip_run.png
 | V1-07 | S2 | Camera | Boss framing too tight; arena context lost; player occluded by boss | boss fight | A | open | critic_v_boss_sheet.jpg |
 | V1-08 | S3 | Lighting | Lava & Ilyth tide pools clip to white; water reads as smoke | boss room; ilyth r1 | D | open | critic_v_boss_39.png, critic_v_dun_ilyth_r1.png |
 | V1-09 | S3 | FX | Damage numbers stack/overlap ("1010") | boss/lab | E | open | critic_v_boss_39.png |

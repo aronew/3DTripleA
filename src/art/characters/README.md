@@ -18,7 +18,7 @@ rig.update(dt, state);              // every rendered frame (dt may be 0 during 
 | `update(dt, state)` | state per contract; extras honoured: `action.bounds=[windupEnd, activeEnd]`, `action.charge`, `deathT` (normalized 0..1; if absent an internal timer is used). |
 | `attach(obj, socket)`, `detach(obj)` | object keeps its own local transform relative to the socket. |
 | `setWeapon(model, id)` | (hunter) attaches a melee weapon to `hand_r`, selects glaive/hammer clip set by `id` (`glaive`/`hammer`/full ids). |
-| `setTint(color, amount)` | per-rig hit flash (0..1). `setDissolve(a)` 0..1 dissolve with hot edge (call after death). |
+| `setTint(color, amount)` | hit flash: **additive, fresnel-weighted, white-hot** emissive (never replaces albedo). A call with a higher amount than the previous request triggers a flash that decays to 0 in **80 ms** (real time); repeated calls at the same/lower amount don't extend it; `amount 0` clears. Call once per hit. `setDissolve(a)` 0..1 dissolve with hot edge (call after death). |
 | `dispose()` | frees skinned geometry + per-rig materials (textures and weapon geometry are shared/cached). |
 
 **Phase mapping.** Clips are authored with windows `[windupEnd, activeEnd]`. If `action.bounds` is given, gameplay
@@ -60,8 +60,20 @@ Clips: `idle`, `walk` (locomotion by speed), `slam` ([0.6,0.68]), `sweep` ([0.55
 Aliases: `attack`, `wave`, `wave5`, `combo_slam1`, `combo_slam2` → slam; `combo_sweep` → sweep; `vents`, `spawn`, `roar` → phase_transition.
 Sockets add `furnace` (chest grille) and `hand_r` at the anvil maul face (for impact FX).
 
+## Primary guns (hunter)
+`setWeapon(createWeaponModel('ember_rifle'|'scatter_cannon'|'void_lance_beam'), id)` switches the rig to the gun set:
+two-handed low-ready locomotion (left hand on the vertical foregrip, `userData.grip2v`), `sockets.muzzle` = the gun muzzle.
+Actions (upper-body layers, legs keep running): `gun_aim` (shouldered), `gun_fire` (recoil kick ≈0.16, windows [0.1,0.25];
+aliases `fire`, `shoot`), `gun_reload` (left hand off → mag → slam ≈0.62; alias `reload`). `state.aimLocal` twists
+chest/spine/weapon toward the aim direction (±70°) whenever a gun is held.
+
+## Palette roles
+Player = cyan runes + slate-blue cloak + crimson sash/scarf (emissive). Enemies = `glowThreat`/`glowThreatHot`/`glowCrimson`
+(hot red / crimson-magenta) for eyes, vents, cores, seams — deliberately not the hazard orange used by lava/braziers.
+Ember weapons (glaive edge, rifle core) keep molten orange; void beam = violet.
+
 ## Weapons: `createWeaponModel(id)`
-`ember_glaive` (alias `glaive`), `riftbreaker_hammer` (`hammer`), `arc_pistol` (`pistol`). Convention (same as A's):
+`ember_glaive` (alias `glaive`), `riftbreaker_hammer` (`hammer`), `arc_pistol` (`pistol`), `ember_rifle` (`rifle`), `scatter_cannon` (`scatter`, `cannon`, `shotgun`), `void_lance_beam` (`beam`). Convention (same as A's):
 origin = main grip, haft along +Y, edge/striking face toward +Z; pistol barrel +Z. `userData`: `weaponKind`,
 `grip2` (left-hand grip y), `sockets.tip/base` (slash trail points), `sockets.muzzle` (pistol). Geometry + materials are
 shared between instances — **don't dispose them per instance** (disposing is harmless but forces re-upload).
@@ -80,7 +92,7 @@ onto `grip2`), and the socket is re-solved every frame at the exact grip, so the
   `simple.js` SimpleRig for non-bipeds.
 
 ## Budgets (tris, measured in tests)
-hunter ≈5.1k (+ glaive ≈0.6k) · husk 2.0k · spitter 1.6k · brute 2.7k · swarmling 1.1k · sentinel 1.7k · boss 5.8k.
+hunter ≈5.9k (+ glaive ≈0.6k) · husk 2.0k · spitter 1.6k · brute 2.7k · swarmling 1.1k · sentinel 1.7k · boss 5.8k.
 Draw calls: one SkinnedMesh per material per rig (hunter ≈10 + glaive 6 + pistol 5 meshes; enemies 6–9).
 
 ## Inspect

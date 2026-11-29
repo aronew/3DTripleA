@@ -71,7 +71,7 @@ export function getThemeMaterials(theme) {
   M.trim = S.trim === 'gold' ? surfaceMaterial({ name: 'trim', recipe: 'gold', color: '#ffffff', metalness: 1, roughness: 0.8, normalScale: 0.5, macro: 0.08, envMapIntensity: 1.6 })
     : surfaceMaterial({ name: 'trim', recipe: 'metal', color: P.trimMetal || P.metal, metalness: 1, roughness: 0.85, normalScale: 0.5, macro: 0.08, envMapIntensity: 1.5 });
   M.inlay = M.trim;
-  M.guide = new THREE.MeshStandardMaterial({ name: 'guide', color: 0x000000, emissive: new THREE.Color(P.guide || P.rune || P.glow), emissiveIntensity: theme.guideIntensity ?? 2.0, roughness: 0.5 });
+  M.guide = new THREE.MeshStandardMaterial({ name: 'guide', color: 0x000000, emissive: new THREE.Color(P.guide || P.rune || P.glow), emissiveIntensity: theme.guideIntensity ?? 1.3, roughness: 0.5 });
   M.embers = new THREE.MeshStandardMaterial({ name: 'embers', color: 0x000000, emissive: new THREE.Color(theme.fire?.outer || P.glow), emissiveIntensity: 1.4, roughness: 0.9 });
   M.crystal = new THREE.MeshPhysicalMaterial({ name: 'crystal', color: new THREE.Color(P.crystal || P.energy).multiplyScalar(0.35), roughness: 0.12, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05,
     emissive: new THREE.Color(P.crystal || P.energy), emissiveIntensity: theme.crystalGlow ?? 0.55, flatShading: true, envMapIntensity: 2.0, iridescence: 0.4 });

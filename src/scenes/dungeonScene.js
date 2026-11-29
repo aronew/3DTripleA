@@ -81,7 +81,7 @@ export class DungeonScene {
         const rig = new camM.CameraRig({ settings: ctx.settings, events: ctx.events, fov: 38 });
         if (rig.camera && rig.screenToGround && rig.follow) {
           this.camera = rig.camera; const player = this.player, world = this.world;
-          rigCam = { rig, get yaw() { return rig.yaw; }, update: (dt) => rig.update(dt, world.entities), snap: () => rig.follow(player, true), screenToGround: (x, y, o) => rig.screenToGround(x, y, o), setFraming: (t) => rig.setFraming?.(t), dispose: () => rig.dispose?.() };
+          rigCam = { rig, get yaw() { return rig.yaw; }, setBounds: (b) => rig.setBounds?.(b), update: (dt) => rig.update(dt, world.entities), snap: () => rig.follow(player, true), screenToGround: (x, y, o) => rig.screenToGround(x, y, o), setFraming: (t) => rig.setFraming?.(t), dispose: () => rig.dispose?.() };
           rig.follow(player, true);
         }
       }
@@ -96,7 +96,7 @@ export class DungeonScene {
     // ── systems ──
     this.hazards = new HazardSystem(L, planet, { scene: s, events: ctx.events, materials });
     this.pickups = new Pickups(s, ctx.events, this.built.collision);
-    this.map = new MapState(L); this.map.visit(sx, sz, this.player.facing);
+    this.map = new MapState(L); this.map.visit(sx, sz, this.player.facing); this._frameRoom(L.startRoom);
     this.roomState = L.rooms.map((r) => ({ state: r.encounter ? 'idle' : 'clear', director: null, boss: null }));
 
     // ── meta / events ──
@@ -105,6 +105,7 @@ export class DungeonScene {
     const on = (t, f) => this.offs.push(ctx.events.on(t, f));
     on('encounter:clear', (p) => { const i = this.roomState.findIndex((r) => r.director && r.director === p?.director); if (i >= 0) this._roomCleared(i, true); });
     on('death', (p) => { const e = p?.entity; if (!e) return; const i = this.roomState.findIndex((r) => r.boss === e); if (i >= 0) this._bossDefeated(i); });
+    on('boss:defeated', (p) => { const i = this.layout.bossRoom; if (this.roomState[i]?.state === 'active' && (!p?.boss || p.boss === this.roomState[i].boss)) this._bossDefeated(i); }); // C's boss.js owns the event
     on('player:death', () => { if (this.deathT < 0) this.deathT = 0; });
     on('loot:drop', (p) => { if (p?.item) this.pickups.spawn(p.item, p.pos || this.player.pos, p.rarityColor || 0xffd27a); });
     on('attack:start', (p) => { if (p?.entity === this.player) this._tryBreakNear(3.2, true); });
@@ -124,8 +125,9 @@ export class DungeonScene {
     this.hazards.fixedUpdate(dt, this.world.entities || [p], this.world.dealHit ? this.world : null);
     if (this.frame % 4 === 0) {
       const entered = this.map.visit(p.pos.x, p.pos.z, p.facing);
-      if (entered != null && entered >= 0) this.ctx.events.emit('room:enter', { room: this._roomInfo(entered) });
+      if (entered != null && entered >= 0) { this.ctx.events.emit('room:enter', { room: this._roomInfo(entered) }); this._frameRoom(entered); }
     }
+    if (this.ctx.engine?.manualStep) this.camRig.update(dt, p.pos.x, p.pos.z); // deterministic captures: camera advances per sim step
     this._encounters();
     this._interact();
     if (this.deathT >= 0 && !this.ended) { this.deathT += dt; if (this.deathT > 2.6) this._end('death'); }
@@ -137,7 +139,7 @@ export class DungeonScene {
     const fl = this.ctx.gfx?.flash; if (fl && fl.a > 1) fl.a = 0; // guard: a negative engine dt inflates the flash alpha (reported to lead)
     this.world.update(realDt);
     const p = this.player;
-    this.camRig.update(realDt, p.pos.x, p.pos.z);
+    if (!this.ctx.engine?.manualStep) this.camRig.update(realDt, p.pos.x, p.pos.z);
     this.built.update(realDt, p.pos.x, p.pos.z);
     this.hazards.update(realDt);
     this.pickups.update(realDt, p);
@@ -147,6 +149,15 @@ export class DungeonScene {
   }
 
   // ───────────────────────────────────────────────────────────── encounters
+  /** Clamp the camera focus to the current room so the void beyond the cut-away south walls is never framed. */
+  _frameRoom(i) {
+    const b = this.layout.rooms[i]?.bounds; if (!b) return;
+    const MX = 9, MN = 4.5, MS = 7.5; const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+    const ax = Math.max(0, (b.maxX - b.minX) / 2 - MX), minZ = b.minZ + MN, maxZ = b.maxZ - MS;
+    const zc = minZ > maxZ ? (minZ + maxZ) / 2 : null; void cz;
+    const bounds = { minX: cx - ax, maxX: cx + ax, minZ: zc ?? minZ, maxZ: zc ?? maxZ };
+    this.camRig.setBounds?.(bounds);
+  }
   _roomInfo(i) { const r = this.layout.rooms[i]; return { id: r.id, type: r.type, name: r.name, depth: this.layout.depth, mainIndex: r.mainIndex, bounds: r.bounds }; }
   _insideRoom(i, x, z) {
     const L = this.layout; const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL); if (L.cellRoom[cz * L.width + cx] !== i) return false;
@@ -203,7 +214,6 @@ export class DungeonScene {
     this.camRig.setFraming?.(null); this.built.setRoomLocked(i, false); this.built.unlockBossDoors(); this.map.setCleared(i); this.map.bossDefeated = true;
     for (const it of this.built.interactables) if (it.room === i && it.reward?.kind === 'boss_reward') this.built.activateReward(it);
     this.ctx.events.emit('room:clear', { room: this._roomInfo(i) });
-    this.ctx.events.emit('boss:defeated', { id: this.layout.bossId });
     this.ctx.events.emit('ui:toast', { text: `${this.planet.bossName} has fallen — the Return Gate opens` });
   }
 
@@ -273,7 +283,7 @@ export class DungeonScene {
         if (opts.clear && self.roomState[i].state !== 'clear') self.roomState[i].state = 'clear', self.map.setCleared(i);
         const pt = r.startPos || roomFocus(self.layout, r);
         const p = self.player; const res = self.world.collision.resolve(pt[0], pt[1], p.radius || 0.4); p.pos.set(res.x, 0, res.z); p.vel?.set(0, 0, 0); p.moveVel?.set(0, 0, 0);
-        self.camRig.snap?.(res.x, res.z); self.map.visit(res.x, res.z, p.facing); return [res.x, res.z];
+        self._frameRoom(i); self.camRig.snap?.(res.x, res.z); self.map.visit(res.x, res.z, p.facing); return [res.x, res.z];
       },
       teleport(x, z) { const p = self.player; p.pos.set(x, 0, z); self.camRig.snap?.(x, z); self.map.visit(x, z, p.facing); },
       clearRoom(i = self.map.currentRoom) { const st = self.roomState[i]; if (!st) return; if (self.sys) for (const e of [...(self.sys.list || [])]) if (e.alive) e.die?.(null, 'debug'); if (st.director) st.director.stop(); if (self.layout.rooms[i].type === 'boss') self._bossDefeated(i); else self._roomCleared(i, false); },

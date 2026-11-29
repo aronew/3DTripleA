@@ -74,7 +74,7 @@ function placeCams(target) {
   const tgt = target || new THREE.Vector3();
   const pitch = 55 * Math.PI / 180, dist = model === 'lineup' ? 26 : view === 'zoom' ? 6.5 + height : 20;
   cams.game.position.set(tgt.x, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.cos(pitch) * dist); cams.game.lookAt(tgt.x, tgt.y + 0.6, tgt.z);
-  const h = model === 'weapons' ? 1.8 : height; const cd = model === 'weapons' ? 2.6 : Math.max(4.2, h * 2.5);
+  const h = model === 'weapons' ? 1.8 : height; const cd = model === 'weapons' ? 3.8 : Math.max(4.2, h * 2.5);
   if (view === 'side') { cams.close.position.set(tgt.x + cd, tgt.y + h * 0.5, tgt.z); }
   else cams.close.position.set(tgt.x + cd * 0.55, tgt.y + h * 0.72, tgt.z + cd * 0.85);
   cams.close.lookAt(tgt.x, tgt.y + h * 0.48, tgt.z);
@@ -127,6 +127,7 @@ function renderView(cam, x, y, w, h) {
   renderer.render(scene, cam);
 }
 function frame() {
+  if (Q.has('flash')) for (const r of rigs) { r.setTint(0xff7a1a, 0); r.setTint(0xff7a1a, +Q.get('flash')); }
   const W = renderer.domElement.width, H = renderer.domElement.height;
   const tgt = main ? main.root.position.clone() : new THREE.Vector3();
   if (path === 'circle' && speed && model !== 'lineup') tgt.set(0, 0, 0).add(main.root.position).multiplyScalar(1);

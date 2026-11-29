@@ -39,6 +39,9 @@ L.dispose(); A.dispose();
 - cool unshadowed rim directional + hemisphere fill; PMREM env map of a procedural room (cached per theme);
 - ≤ 8 shadowless practical point lights picked from `userData.lightSpec` markers (priority, then spacing ≥ 2.5 m), flickering;
 - sets `scene.background`, `scene.fog`, `scene.userData.{grade,bloom,exposure,lighting}`.
+- cool `fill` directional opposite the warm key (theme.lights.fill) and a stronger cool back-rim for character separation.
+- For scenes that build their own key/hemi (dungeon): `applyEnvironment(scene, theme, renderer)` (PMREM reflections, sets
+  `scene.environment`) and `addRimAndFill(scene, theme)`; `getEnvironmentMap(theme, renderer)` returns the cached texture.
 
 ## kit.js — `(theme, rng, opts) => Object3D`, 2 m grid, origin at floor centre, front = +Z
 `floorTile{variant}`, `floorField{cells:[{x,z,variant}]}` (InstancedMesh), `wall{length,height,thickness,panel,runes}`,
@@ -51,19 +54,34 @@ when tall, `userData.collider` / `userData.colliders` (local space) and light ma
 Helpers: `lightMarker`, `blob`, `beam`, `fadeOccluder`, `KIT` registry. Geometry helpers in `geo.js`
 (`chamferBox`, `taperBox`, `lathe`, `hull`, `boxUV`, `put`, `mergeStatic`).
 
+### Wall-face detail builders (for generated rooms; origin = wall face at floor level, detail projects toward +Z)
+Stable names: `wallPanel{width,height,y,runes,guide}`, `pilaster{height,width,depth}`, `alcove{width,height,offering:'urn'|'bowl',light}`,
+`archFrame{width,height,depth}`, `trimStrip{length,y,glow}` (wall-base trim + emissive guide line),
+`floorInlay{radius,spokes,glow}` (flush sigil), `border{length,width}` (flush floor edge band),
+`wallFace{length,height,trim}`: one call dresses a straight wall run (pilasters every 4 m, panel/alcove/arch per bay, base trim).
+Rotate each piece so +Z faces the walkable side.
+
 ## landmarks.js
 `forgeStatue` (kharon), `crystalSpire` (ilyth), `eclipseRing` (varn), `reactor` (ember) — colossal set pieces rising out of a pit,
 origin at platform level; mostly below y=0 so the steep gameplay camera sees them from above near the north edge.
 
 ## atmosphere.js
 `createParticles(theme, rng, {bounds, count, floorY})` → one GPU-animated `Points` (embers/spores/dust).
+`createHeightFog(theme, {bounds, layers, margin})` → stacked additive haze layers below y=-0.6 (denser with depth; pits/abyss).
+`createBackdrop(theme, rng, {bounds, count, near, far})` → one merged unlit mesh of distant per-planet silhouettes beyond the walls.
+`createAtmosphere(theme, rng, {bounds, particles, heightFog, backdrop, tick})` → `{group, update(dt), dispose()}` bundle for
+level scenes (`update` also calls `tickMaterials`).
 `hazeCard(theme, M, x, y, z, w, d, intensity?)` → additive animated haze plane for channels/pits.
 
 ## Materials (`src/art/materials/`)
 `getThemeMaterials(theme)` → cached role set: floor, floorAlt, floorCracked, floorTrim, wall, wallDeep, coping, carved,
 runeGlow, metal, metalDark, accent, cloth, energy, glow, rim, energyFlow, glowFlow, hazard (animated molten/tide/void),
-crystal, gold, voidStone, bone, fire, screen, haze, shaft, grout, abyss, blob.
-Textures: 512² tileable DataTextures covering 4 m (128 px/m): stone, stoneCracked, runes, metal, plate, gold, bone.
+crystal, gold, voidStone, bone, fire, screen, haze, shaft, grout, abyss, blob, plus wall-detail roles wallPanel, pilaster,
+trim (gold on Varn), inlay, guide (emissive guide line), embers (dim coals).
+Hazard: `theme.hazard.mode` = 'lava' (crust + saturated hot cracks; never clips to white) or 'water' (Ilyth: dark glossy
+teal with caustic glow lines and view-dependent sheen).
+Textures: 512² tileable DataTextures covering 4 m (128 px/m): stone, stoneCracked, runes, metal, plate, gold, bone,
+masonry (0.5 m ashlar courses — wall faces), capstone (2 m grid-aligned bevelled caps — wall tops, distinct from floor).
 `patchSurface` gives world-space box-projected UVs (works for InstancedMesh + merged geometry), world macro variation,
 height contact darkening and top-light. Animated shaders share `MAT_TIME`; advance with `tickMaterials(dt)`.
 
