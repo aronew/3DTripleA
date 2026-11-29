@@ -148,6 +148,9 @@ if (MODE === 'numbers') {
   S.P = 1.5; const p = dummy(0, 4, { team: 'player', facing: N, color: 0x3a4652 }); const es = [-3, 0, 3].map((x) => dummy(x, 0));
   at(0.05, () => hit(es[0], p, { damage: 23 })); at(0.05, () => hit(es[1], p, { damage: 118, crit: true })); at(0.05, () => hit(es[2], p, { damage: 7, element: 'ember', tags: ['dot'] }));
   at(0.25, () => hit(p, es[1], { damage: 15 })); at(0.4, () => hit(es[2], p, { damage: 31, element: 'arc' }));
+  // rapid multi-hits: merged into a rolling total on es[0] (within 0.38 s), stacked on es[2]
+  for (let i = 1; i < 5; i++) at(0.05 + i * 0.07, () => hit(es[0], p, { damage: 10 + i }));
+  at(0.25, () => hit(es[2], p, { damage: 11, tags: ['dot'], element: 'ember' }));
 }
 if (MODE === 'guns') {
   S.P = 1.6; const p = dummy(-6, 2.5, { team: 'player', facing: Math.PI / 2, color: 0x3a4652 }); const p2 = dummy(-6, -1, { team: 'player', facing: Math.PI / 2, color: 0x3a4652 }); const p3 = dummy(-6, -4, { team: 'player', facing: Math.PI / 2, color: 0x3a4652 });

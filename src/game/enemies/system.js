@@ -186,6 +186,7 @@ export class EnemySystem {
     this.emit('telegraph', { id, entity: owner, shape: sh, duration, color, attackId, weight: owner?.def?.weight ?? 'boss' });
     return id;
   }
+  cancelTelegraph(id) { const i = this.telegraphs.findIndex((t) => t.id === id); if (i >= 0) { const tg = this.telegraphs[i]; this.telegraphs.splice(i, 1); this.emit('telegraph:cancel', { id, entity: tg.owner }); } }
   cancelTelegraphs(owner) {
     for (let i = this.telegraphs.length - 1; i >= 0; i--) { const tg = this.telegraphs[i]; if (tg.owner === owner && !tg.persist) { this.telegraphs.splice(i, 1); this.emit('telegraph:cancel', { id: tg.id, entity: owner }); } }
   }
@@ -210,14 +211,26 @@ export class EnemySystem {
   }
   _testHitbox(hb) {
     for (const t of this.targets()) {
-      if (hb.hitSet.has(t) || t.alive === false || t.invulnerable) continue;
+      if (hb.hitSet.has(t) || t.alive === false) continue;
       if (!shapeContains(hb.shape, t.pos.x, t.pos.z, (t.radius || 0.4) * HIT_PAD_FACTOR)) continue;
-      hb.hitSet.add(t);
+      hb.hitSet.add(t); // an evaded hitbox is consumed (a dodge through it stays a dodge)
+      if (t.invulnerable) { this.evade(t, hb.hit, hb); continue; }
       let dx, dz; const s = hb.shape;
       if (s.type === 'line' && !hb.follow) { dx = Math.sin(s.facing); dz = Math.cos(s.facing); } else { dx = t.pos.x - s.x; dz = t.pos.z - s.z; const l = Math.hypot(dx, dz); if (l > 1e-4) { dx /= l; dz /= l; } else { dx = Math.sin(hb.owner?.facing || 0); dz = Math.cos(hb.owner?.facing || 0); } }
       hb.hit.dir.x = dx; hb.hit.dir.z = dz;
       this.applyHit(t, { ...hb.hit, dir: { x: dx, z: dz } });
     }
+  }
+  /** Target was inside a live hitbox/projectile while invulnerable (dash i-frames): emit `evade` once per source (G1-04). */
+  evade(target, hit, source) {
+    this.stats.evades = (this.stats.evades || 0) + 1;
+    if (this.hostWorld) { const r = this.world.dealHit(target, { ...hit }, null); if (r && (r.evaded || r.immune)) return; } // A emits 'evade'
+    else this.emit('evade', { target, attacker: hit.attacker, hit, source });
+  }
+  /** Is the target committed (attack recovery, heal, hurt, charging)? Enemies may start punishes without the token gap. */
+  playerVulnerable(t = this.target()) {
+    if (!t) return false; const s = t.state;
+    return s === 'heal' || s === 'hurt' || s === 'charge' || (s === 'attack' && t._action?.phase === 'recover');
   }
   /** Deliver an enemy hit to a target entity and emit the 'hit' event. */
   applyHit(target, hit) {
@@ -249,10 +262,11 @@ export class EnemySystem {
       let dead = p.t >= p.life;
       if (!dead && p.def.hitWalls && col && col.overlaps(p.x, p.z, p.radius * 0.5)) dead = true;
       if (!dead) for (const t of this.targets()) {
-        if (p.hitSet.has(t) || t.alive === false || t.invulnerable) continue;
+        if (p.hitSet.has(t) || t.alive === false) continue;
         const dx = t.pos.x - p.x, dz = t.pos.z - p.z; const rr = p.radius + (t.radius || 0.4) * HIT_PAD_FACTOR;
         if (dx * dx + dz * dz > rr * rr) continue;
-        p.hitSet.add(t); const l = Math.hypot(p.vx, p.vz) || 1; this.applyHit(t, { ...p.hit, dir: { x: p.vx / l, z: p.vz / l } });
+        p.hitSet.add(t);
+        if (t.invulnerable) { this.evade(t, p.hit, p); continue; } // dodged orbs pass through const l = Math.hypot(p.vx, p.vz) || 1; this.applyHit(t, { ...p.hit, dir: { x: p.vx / l, z: p.vz / l } });
         if (!p.def.pierce) { dead = true; break; }
       }
       if (dead) { p.alive = false; this.projectiles.splice(i, 1); this.emit('projectile:impact', { proj: p }); }
@@ -286,7 +300,7 @@ export class EnemySystem {
   aliveCount() { let n = 0; for (const e of this.list) if (e.alive) n++; return n + this.pending.length; }
   killAll() { for (const e of [...this.list]) if (e.alive) e.die(null, 'debug'); for (const p of this.pending) this.emit('telegraph:cancel', { id: p.id, entity: null }); this.pending.length = 0; this.hazards.length = 0; }
   setAI(on) { this.aiEnabled = on; if (!on) for (const e of this.list) e.cancelAttack(); }
-  setIntensity(i) { this.intensity = i; this.tokens.setIntensity(i); }
+  setIntensity(i, depth = this.depth) { this.intensity = i; this.depth = depth; this.tokens.setIntensity(i, depth); }
   dispose() {
     if (this.disposed) return; this.disposed = true; this._offTick?.(); this._offLeave?.();
     for (const e of [...this.list]) this.despawn(e); this.hazards.length = 0; this.hitboxes.length = 0; this.projectiles.length = 0; this.views?.dispose(); this.directors.length = 0;

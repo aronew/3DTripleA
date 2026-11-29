@@ -43,7 +43,12 @@ export class DamageNumbers {
         }
       }
     }
-    let stack = 0; if (key) for (const it of this.items) if (it.active && it.key === key) stack = Math.max(stack, it.stack + 1);
+    let stack = 0;
+    if (key) for (const it of this.items) {
+      if (!it.active || it.key !== key) continue;
+      if (it.age > 0.3) it.life = Math.min(it.life, it.age + 0.08); // older numbers for this target clear out quickly
+      else stack = Math.max(stack, it.stack + 1);
+    }
     const it = this.items[this.next]; this.next = (this.next + 1) % this.items.length;
     const cls = 'fx-dmg' + (crit ? ' crit' : '') + (element !== 'physical' ? ' ' + element : '') + (tick ? ' tick' : '') + (player ? ' player' : '') + (blocked ? ' blocked' : '');
     if (it.cls !== cls) { it.el.className = cls; it.cls = cls; }

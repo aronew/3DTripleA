@@ -16,15 +16,17 @@ export class AttackTokens {
     this.time = 0; this.peak = {}; for (const k in this.caps) this.peak[k] = 0;
   }
   /** Intensity 0..1 → melee cap 2 → 3 at high intensity. */
-  setIntensity(i) { this.caps.melee.max = i >= 0.7 ? 3 : 2; this.caps.ranged.max = i >= 0.85 ? 3 : 2; }
+  /** Aggression budget: melee cap 3 from depth ≥ 1 (0-based) or intensity ≥ 0.7. */
+  setIntensity(i, depth = 0) { this.caps.melee.max = i >= 0.7 || depth >= 1 ? 3 : 2; this.caps.melee.gap = depth >= 1 ? 0.2 : 0.3; this.caps.ranged.max = i >= 0.85 ? 3 : 2; }
   tick(dt) { this.time += dt; }
   count(kind) { return this.holders[kind]?.size ?? 0; }
   holds(kind, e) { return !!this.holders[kind]?.has(e); }
   canGrant(kind) { const c = this.caps[kind]; if (!c) return true; return this.holders[kind].size < c.max && this.time - this.lastGrant[kind] >= c.gap; }
-  request(kind, e) {
+  /** `punish`: the target is in a recovery/heal window → the grant gap is waived (cap still applies). */
+  request(kind, e, punish = false) {
     const c = this.caps[kind]; if (!c) return true; const h = this.holders[kind];
     if (h.has(e)) return true;
-    if (!this.canGrant(kind)) return false;
+    if (h.size >= c.max || (!punish && this.time - this.lastGrant[kind] < c.gap)) return false;
     h.add(e); this.lastGrant[kind] = this.time; if (h.size > this.peak[kind]) this.peak[kind] = h.size; return true;
   }
   release(kind, e) { this.holders[kind]?.delete(e); }
