@@ -113,7 +113,7 @@ export class Telegraphs {
     u.uHC.value = opts.highContrast ? 1 : 0;
     return it;
   }
-  cancel(entity) { for (const it of this.items) if (it.active && it.entity === entity && it.age < it.dur) { it.age = it.dur + 0.06; it.u.uFlash.value = 0; } }
+  cancel(entity) { for (const it of this.items) if (it.active && it.entity === entity && it.age < it.dur) { it.age = it.dur + 0.03; it.u.uFlash.value = 0; } }
   update(dt, time, highContrast) {
     let n = 0;
     for (const it of this.items) {
@@ -121,7 +121,8 @@ export class Telegraphs {
       if (it.follow && it.entity?.pos) it.mesh.position.set(it.entity.pos.x + it.ox, 0.025, it.entity.pos.z + it.oz);
       const p = it.age / it.dur;
       if (p < 1) { u.uProg.value = p; u.uFade.value = Math.min(1, it.age / 0.06); u.uFlash.value = 0; n++; }
-      else { const k = (it.age - it.dur) / 0.18; u.uProg.value = 1; u.uFlash.value = Math.max(0, 1 - k * 2.2); u.uFade.value = Math.max(0, 1 - k); if (k >= 1) { it.active = false; it.mesh.visible = false; } }
+      else { // G1-17: the hit lands at it.dur — one-frame release pulse, gone within ~3 frames (0.05 s)
+        const k = (it.age - it.dur) / 0.05; u.uProg.value = 1; u.uFlash.value = Math.max(0, 1 - k * 1.5); u.uFade.value = Math.max(0, 1 - k * k); if (k >= 1) { it.active = false; it.mesh.visible = false; } }
     }
     this.activeCount = n;
   }

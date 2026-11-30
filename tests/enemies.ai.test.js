@@ -155,7 +155,7 @@ describe('round 2: poise flinch, commit window, gap closers, mirror, evade', () 
     const still = createHarness({ map: openArena(34, 34), seed: 6 }); const a = still.spawn('warden_spitter', 0, -9); a.cooldowns.orb = a.cooldowns.fan = 99;
     still.run(600); expect(still.hitsOnPlayer().some((x) => x.p.hit.tags[2] === 'mortar')).toBe(true);
     const mover = createHarness({ map: openArena(34, 34), seed: 6 }); const b = mover.spawn('warden_spitter', 0, -9); b.cooldowns.orb = b.cooldowns.fan = 99;
-    mover.player.script = (t, p) => p.vel.set(Math.sin(t * 0.8) * 4, 0, 0);
+    mover.player.script = (t, p) => p.vel.set(Math.cos(t * 0.8) * 4, 0, -Math.sin(t * 0.8) * 4); // constant 4 m/s circle
     mover.run(600); expect(mover.hitsOnPlayer().some((x) => x.p.hit.tags[2] === 'mortar')).toBe(false);
   });
   it('mirror acolyte blocks frontal projectiles, charges, and answers with a telegraphed burst; melee from behind works', () => {
