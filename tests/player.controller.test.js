@@ -130,11 +130,11 @@ describe('dash', () => {
     expect(player.pos.x - x0).toBeGreaterThan(5.4); expect(player.pos.x - x0).toBeLessThan(6.0);
     expect(inv.slice(0, 2)).toEqual([false, false]); expect(inv.slice(3, 10).every(Boolean)).toBe(true); expect(inv[12]).toBe(false);
   });
-  it('has 2 charges and a 0.35 s recharge', () => {
+  it('has 2 charges and a 0.6 s recharge', () => {
     const { player, input, step } = setup(); input.virtual.move = [1, 0];
     input.press('dash'); step(14); input.press('dash'); step(14); expect(player.dashCharges).toBe(0);
     input.press('dash'); step(1); expect(player.state).not.toBe('dash');
-    step(30); expect(player.dashCharges).toBeGreaterThanOrEqual(1);
+    step(25); expect(player.dashCharges).toBe(0); step(15); expect(player.dashCharges).toBeGreaterThanOrEqual(1);
   });
   it('passes through enemies but not walls', () => {
     const { world, player, input, step } = setup({ walls: [{ minX: 3, minZ: -5, maxX: 4, maxZ: 5 }] });

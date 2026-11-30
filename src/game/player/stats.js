@@ -34,7 +34,7 @@ export function applyMetaStats(player, s) {
   if (s.vsStatus) st.vsStatus = s.vsStatus;
   const w = s.weapon; if (w && META_BASE[w.baseId]) {
     const id = ARCHETYPE_TO_WEAPON[w.archetype] || null;
-    if (id) { st.weaponDamage[id] = (w.damage || META_BASE[w.baseId].damage) / META_BASE[w.baseId].damage; st.weaponSpeed[id] = (w.attackSpeed || 1) / META_BASE[w.baseId].attackSpeed; if (!player._metaWeaponSet && player.setWeapon) { player._metaWeaponSet = true; player.setWeapon(id); } }
+    if (id) { st.weaponDamage[id] = (w.damage || META_BASE[w.baseId].damage) / META_BASE[w.baseId].damage; st.weaponSpeed[id] = (w.attackSpeed || 1) / META_BASE[w.baseId].attackSpeed; if (!player._metaWeaponSet && !player.explicitLoadout && player.setWeapon) { player._metaWeaponSet = true; player.setWeapon(id); } }
   }
   const sa = s.sidearm; if (sa && META_BASE[sa.baseId]) { st.sidearmDamage = (sa.damage || 6) / META_BASE[sa.baseId].damage; if (typeof sa.critChance === 'number') st.sidearmCrit = sa.critChance; }
   if (s.gun && typeof s.gun === 'object') for (const k in GUN_IDENTITY) if (typeof s.gun[k] === 'number' && Number.isFinite(s.gun[k])) st.gun[k] = s.gun[k];

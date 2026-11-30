@@ -71,6 +71,9 @@ export function getThemeMaterials(theme) {
   M.trim = S.trim === 'gold' ? surfaceMaterial({ name: 'trim', recipe: 'gold', color: '#ffffff', metalness: 1, roughness: 0.8, normalScale: 0.5, macro: 0.08, envMapIntensity: 1.6 })
     : surfaceMaterial({ name: 'trim', recipe: 'metal', color: P.trimMetal || P.metal, metalness: 1, roughness: 0.85, normalScale: 0.5, macro: 0.08, envMapIntensity: 1.5 });
   M.inlay = M.trim;
+  // non-emissive, low-value engraved floor inlays (room sigils/circles that must not read as telegraphs)
+  M.engraved = surfaceMaterial({ name: 'engraved', recipe: 'runes', color: P.engraved || P.floorAlt || P.floor, normalScale: 1.4, macro: 0.15, envMapIntensity: 0.5 });
+  M.inlayDark = surfaceMaterial({ name: 'inlayDark', recipe: 'metal', color: P.iron, metalness: 1, roughness: 0.9, normalScale: 0.5, macro: 0.08, envMapIntensity: 0.8 });
   M.guide = new THREE.MeshStandardMaterial({ name: 'guide', color: 0x000000, emissive: new THREE.Color(P.guide || P.rune || P.glow), emissiveIntensity: theme.guideIntensity ?? 1.3, roughness: 0.5 });
   M.embers = new THREE.MeshStandardMaterial({ name: 'embers', color: 0x000000, emissive: new THREE.Color(theme.fire?.outer || P.glow), emissiveIntensity: 1.4, roughness: 0.9 });
   M.crystal = new THREE.MeshPhysicalMaterial({ name: 'crystal', color: new THREE.Color(P.crystal || P.energy).multiplyScalar(0.35), roughness: 0.12, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05,

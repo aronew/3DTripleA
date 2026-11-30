@@ -42,7 +42,7 @@ export default class InventoryScreen extends Screen {
     const body = h('div', { class: 'inv', style: { gridTemplateColumns: 'auto auto auto' } }, eq, mid, this.tipWrap);
     const run = this.meta.run(); const keep = this.meta.hubPerks()?.reliquaryKeep || 1;
     const hint = [{ intent: 'confirm', label: 'Equip / unequip' }, { intent: 'alt', label: 'Salvage' }, run ? { intent: 'alt2', label: `Reliquary (${(run.reliquary || []).length}/${keep})` } : null, { intent: 'tabNext', label: 'Sort' }, { intent: 'back', label: 'Close' }].filter(Boolean);
-    return h('div', { class: 'screen dim' }, frame({ eyebrow: this.meta.run() ? 'Expedition pack' : 'The Last Ember', title: 'Inventory', tabs: walletBar(this.meta), body, foot: this.hints(hint) }));
+    return h('div', { class: 'screen dim' }, frame({ eyebrow: this.meta.run() ? 'Expedition pack' : ({ hub: 'The Last Ember', lab: 'Combat Laboratory', dungeon: 'Expedition pack' }[this.ctx.scenes.currentName] || 'Warden'), title: 'Inventory', tabs: walletBar(this.meta), body, foot: this.hints(hint) }));
   }
   onMount() { this.onFocus(this.focusEl); }
   onFocus(el) {

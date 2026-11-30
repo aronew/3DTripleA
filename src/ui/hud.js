@@ -32,7 +32,7 @@ export function readPlayer(p, out) {
   out.ammo = g(s?.ammo, p.ammo, p.sidearm?.ammo ?? null);
   out.maxAmmo = g(s?.maxAmmo ?? s?.ammoMax, p.maxAmmo, p.sidearm?.maxAmmo ?? p.sidearm?.def?.ammo?.max ?? null);
   out.reloading = !!g(s?.reloading, p.reloading, p.sidearm?.reloading);
-  out.weapons = g(s?.weapons, p.weapons, p.loadout ? p.loadout.map((id) => ({ id, name: weaponName(id), archetype: id })) : null);
+  out.weapons = g(s?.weapons, p.weapons, p.loadout ? p.loadout.map((id) => ({ id, name: weaponName(id), archetype: id, icon: id })) : null);
   out.weaponIndex = g(s?.weaponIndex, p.weaponIndex, p.activeWeapon ?? 0);
   out.statuses = g(s?.statuses, p.statuses, null);
   out.name = s?.name || p.name || 'Warden';
@@ -40,7 +40,7 @@ export function readPlayer(p, out) {
   return out;
 }
 
-const WDEFS = Object.values(import.meta.glob('../game/weapons/defs.js', { eager: true }))[0]?.WEAPONS || {};
+const WDEFS = Object.assign({}, ...Object.values(import.meta.glob(['../game/weapons/defs.js', '../game/weapons/guns.js'], { eager: true })).map((m) => ({ ...(m.WEAPONS || {}), ...(m.GUNS || {}) })));
 const WNAMES = {};
 function weaponName(id) { return WNAMES[id] ||= WDEFS[id]?.name || String(id).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
 

@@ -8,6 +8,9 @@ export const ICONS = {
   gauntlet: S('<path d="M7 21v-7l-2-3 2-2 2 2V5h2v6h1V4h2v7h1V6h2v9l-3 6z" fill="currentColor" fill-opacity=".15"/>'),
   pistol: S('<path d="M3 8h15l2 2v2H11l-1 2H8l-1 5H4l1-6-2-2z" fill="currentColor" fill-opacity=".2"/><path d="M18 8V6"/>'),
   rifle: S('<path d="M2 11h16l3-2v4H12l-2 2H7l-1 4H4l1-5H2z" fill="currentColor" fill-opacity=".2"/>'),
+  scatter: S('<path d="M2 10h11l3-2h4v8h-4l-3-2H2z" fill="currentColor" fill-opacity=".2"/><path d="M20 9l2-1M20 12h2.5M20 15l2 1M5 14v4h3l1-4"/>'),
+  lance: S('<path d="M2 12h13" stroke-width="2.4"/><path d="M15 9l7 3-7 3z" fill="currentColor" fill-opacity=".35"/><circle cx="6" cy="12" r="2.6"/><path d="M9 8v8"/>'),
+  chakram: S('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2l2 4M22 12l-4 2M12 22l-2-4M2 12l4-2"/>'),
   armor: S('<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z" fill="currentColor" fill-opacity=".15"/><path d="M12 7v10M8.5 10h7"/>'),
   charm: S('<circle cx="12" cy="14" r="5" fill="currentColor" fill-opacity=".15"/><path d="M12 9V3M9 4h6"/><circle cx="12" cy="14" r="1.6"/>'),
   relic: S('<path d="M12 2l3 6 6 1-4.5 4 1 7L12 17l-5.5 3 1-7L3 9l6-1z" fill="currentColor" fill-opacity=".15"/>'),
@@ -41,7 +44,9 @@ export function icon(name) { return ICONS[name] || ICONS.relic; }
 /** Pick an icon for an item by slot/type. */
 export function itemIcon(item) {
   const t = String(item?.icon || item?.weaponType || item?.archetype || item?.type || item?.slot || '').toLowerCase();
-  for (const k of ['glaive', 'blade', 'hammer', 'scythe', 'gauntlet', 'pistol', 'rifle', 'armor', 'charm', 'relic', 'flask']) if (t.includes(k)) return ICONS[k];
+  for (const k of ['scatter', 'lance', 'chakram', 'glaive', 'blade', 'hammer', 'scythe', 'gauntlet', 'pistol', 'rifle', 'armor', 'charm', 'relic', 'flask']) if (t.includes(k)) return ICONS[k];
+  if (t.includes('cannon') || t.includes('shotgun')) return ICONS.scatter;
+  if (t.includes('beam')) return ICONS.lance;
   if (t.includes('sword') || t.includes('saber')) return ICONS.blade;
   if (t.includes('gun') || t.includes('sidearm') || t.includes('ranged')) return ICONS.pistol;
   if (t.includes('weapon') || t.includes('melee')) return ICONS.glaive;

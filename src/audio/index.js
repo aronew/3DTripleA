@@ -229,6 +229,13 @@ export class AudioSystem {
     on('gun:reload', ({ entity }) => this.play('gun_reload', { pos: isPlayer(entity) ? null : posOf(entity), volume: 0.7 }));
     on('gun:overheat', ({ entity }) => this.play('gun_overheat', { pos: isPlayer(entity) ? null : posOf(entity), volume: 0.8 }));
     on('gun:dry', ({ entity }) => this.play('gun_dry', { pos: isPlayer(entity) ? null : posOf(entity), volume: 0.7 }));
+    on('gun:lastRound', () => this.play('pickup', { volume: 0.6, pitch: 0.6 }));
+    on('reload:perfect', () => this.play('crit_chime', { volume: 0.6, pitch: 1.2 }));
+    on('reload:jam', () => { this.play('gun_dry', { volume: 0.8 }); this.play('hit_metal', { volume: 0.4, pitch: 0.8 }); });
+    on('player:perfectDash', () => this.play('ui_confirm', { volume: 0.7, pitch: 0.8, bus: 'sfx' }));
+    on('dash:refund', () => this.play('ui_hover', { volume: 0.6, pitch: 1.4, bus: 'sfx' }));
+    on('enemy:blink', ({ entity }) => this.play('bark_cast', { pos: posOf(entity), volume: 0.4, pitch: 1.5 }));
+    on('boss:punish', () => this.play('ui_confirm', { volume: 0.6, pitch: 0.6, bus: 'sfx' }));
     on('audio:play', ({ name, ...opts }) => this.play(name, opts));
     on('scene:entered', ({ name, params = {} }) => {
       if (typeof window !== 'undefined' && window.__game && !window.__game.audio) window.__game.audio = this;

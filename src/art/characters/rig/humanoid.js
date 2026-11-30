@@ -211,7 +211,11 @@ export class HumanoidRig extends CharacterRig {
     // --- 2. locomotion
     const speed = Math.max(0, state.speed ?? Math.hypot(this.velL.x, this.velL.z));
     const lockLegs = state.dead || state.stagger || (clip && clip.feet);
-    this._locomotion(dt, speed, state, clip && clip.feet ? 0 : 1);
+    // Effective locomotion dt: when the render dt and the sim step disagree (manual stepping: n fixed steps then one
+    // render with dt=1/60), infer elapsed time from the root's actual displacement so stride/phase stay distance-matched.
+    const moved = Math.hypot(this.velL.x, this.velL.z) * dt;
+    const locoDt = speed > 0.5 && moved > 0 ? clamp(moved / speed, dt, 0.25) : dt; this.locoDt = locoDt;
+    this._locomotion(locoDt, speed, state, clip && clip.feet ? 0 : 1);
 
     // --- 3. target pose
     this.target.set(this.loco);
@@ -252,7 +256,7 @@ export class HumanoidRig extends CharacterRig {
     this._arms(P, state);
     this.onAfterPose?.(P, state, clip, ct);
     // --- springs
-    this._springs(dt);
+    this._springs(this.locoDt ?? dt);
   }
 
   // yaw-like channels that may spin past 360 inside a clip are wrapped so cross-fades never unwind a spin

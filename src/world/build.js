@@ -359,33 +359,40 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
   }
 
   // floor motifs: rune circles at room centres; dashed guide channels along the critical path
-  const motifRooms = layout.rooms.filter((r) => ['start', 'combat', 'elite', 'boss', 'shrine', 'vault', 'exit'].includes(r.type));
-  for (const r of motifRooms) {
-    const cx0 = r.x + r.w / 2, cy0 = r.y + r.h / 2; const c0 = [Math.floor(cx0), Math.floor(cy0)];
-    // only if a 2x2 block around the centre is plain floor (rings never cross pits / landmarks)
-    let ok = true; for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) { const t = tileAt(c0[0] + dx, c0[1] + dy); if (t !== T.FLOOR && t !== T.HAZARD) ok = false; }
-    if (!ok) continue;
-    const rad = r.type === 'boss' ? 6.5 : Math.min(r.w, r.h) * CELL * 0.22;
-    const m = new THREE.Mesh(own(runeCircleGeometry(rad, r.type === 'boss' ? 12 : 8)), runeMat); m.position.set(cx0 * CELL, 0.012, cy0 * CELL); m.receiveShadow = false; m.castShadow = false;
-    rooms[r.id].group.add(m);
+  // engraved floor motifs (low-value, non-emissive — never telegraph-like rings) in calm rooms; mid-floor features in combat rooms
+  const engraveMat = engravedMaterial(M);
+  const areaClear = (x0, y0, x1, y1, allow = [T.FLOOR]) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!allow.includes(tileAt(x, y))) return false; return true; };
+  const areaFree = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (reserved.has(keyOf(x, y))) return false; return true; };
+  for (const r of layout.rooms) {
+    const c0 = [Math.floor(r.x + r.w / 2), Math.floor(r.y + r.h / 2)];
+    if (['start', 'shrine', 'vault', 'exit', 'boss'].includes(r.type)) {
+      const rad = r.type === 'boss' ? 5 : Math.min(r.w, r.h) * CELL * 0.2; const rc = Math.ceil(rad / CELL);
+      if (!areaClear(c0[0] - rc, c0[1] - rc, c0[0] + rc - 1, c0[1] + rc - 1)) continue; // never over hazards/pits
+      const m = new THREE.Mesh(own(engravedMotifGeometry(rad)), engraveMat); m.position.set((r.x + r.w / 2) * CELL, 0.006, (r.y + r.h / 2) * CELL); m.receiveShadow = true; rooms[r.id].group.add(m);
+      continue;
+    }
+    if (r.type !== 'combat' && r.type !== 'elite') continue;
+    // mid-floor feature with height variation; needs its block + a 1-cell ring of open floor so lanes stay clear
+    const kinds = ['dais', 'columns', 'plinth']; const kind = kinds[(r.id * 7 + (layout.attemptSeed >>> 3)) % kinds.length];
+    let placed = false;
+    for (let rad2 = 0; rad2 <= 3 && !placed; rad2++) for (const [ox, oy] of [[0, 0], [rad2, 0], [-rad2, 0], [0, rad2], [0, -rad2]]) {
+      const bx = c0[0] - 1 + ox, by = c0[1] - 1 + oy;
+      if (!areaClear(bx - 1, by - 1, bx + 2, by + 2, [T.FLOOR, T.HAZARD]) || !areaClear(bx, by, bx + 1, by + 1) || !areaFree(bx, by, bx + 1, by + 1)) continue;
+      const fx = (bx + 1) * CELL, fz = (by + 1) * CELL; const sg = staticGroups[r.id];
+      if (kind === 'dais') {
+        sg.add(meshAt(cham(3.4, 0.3, 3.4, 0.06), M.coping, fx, 0.15, fz)); sg.add(meshAt(cham(2.6, 0.3, 2.6, 0.05), M.carved || M.wall, fx, 0.45, fz));
+        const top = kit?.brazier ? kit.brazier(theme, rng, { light: false }) : fbBrazier(M); top.position.set(fx, 0.6, fz); sg.add(top);
+        addCollider(fx, fz, 1.5); lightAnchors.push({ room: r.id, cell: [bx, by], pos: [fx, fz], y: 2.4, color: layout.planet === 'ilyth' ? 0x4fe6ff : 0xff8a3a, intensity: 6, distance: 9, kind: 'brazier', priority: 0 });
+      } else if (kind === 'columns') {
+        for (const s2 of [-1, 1]) { const px = fx + s2 * 1.0, pz = fz - s2 * 1.0; const o = kit?.pillar ? kit.pillar(theme, rng, { height: 3.2, width: 1.2, broken: true }) : fbObelisk(M); o.position.set(px, 0, pz); sg.add(o); addCollider(px, pz, 0.65); }
+      } else {
+        sg.add(meshAt(cham(2.2, 0.9, 2.2, 0.08), M.carved || M.wall, fx, 0.45, fz)); sg.add(meshAt(cham(2.5, 0.18, 2.5, 0.05), M.coping, fx, 0.99, fz));
+        const o = kit?.statue ? kit.statue(theme, rng, { height: 2.2 }) : fbStatue(M); o.position.set(fx, 1.08, fz); sg.add(o); addCollider(fx, fz, 1.3);
+      }
+      for (let y = by; y <= by + 1; y++) for (let x = bx; x <= bx + 1; x++) reserved.add(keyOf(x, y));
+      placed = true; break;
+    }
   }
-  const guideDashes = []; // [x, z, rotY, roomId]
-  const dashLine = (x0, z0, x1, z1, rid) => { const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.5) return; const n = Math.floor(L / 1.0); const ry = Math.atan2(x1 - x0, z1 - z0); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; guideDashes.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, ry, rid]); } };
-  const mainSet = new Set(layout.mainPath);
-  for (const c of layout.connections) {
-    if (!mainSet.has(c.a) || !mainSet.has(c.b)) continue;
-    const a = c.aCells, b = c.bCells; const ax = (a[0][0] + a[1][0]) / 2 * CELL + 1, az = (a[0][1] + a[1][1]) / 2 * CELL + 1, bx = (b[0][0] + b[1][0]) / 2 * CELL + 1, bz = (b[0][1] + b[1][1]) / 2 * CELL + 1;
-    dashLine(ax, az, bx, bz, c.b);
-  }
-  for (const id of layout.mainPath) { // inside corridors: door → door along the corridor axes
-    const r = layout.rooms[id]; if (r.type !== 'corridor' || r.doors.length < 2) continue;
-    const mains = r.doors.filter((d) => mainSet.has(d.to)); if (mains.length < 2) continue;
-    const [A, B] = mains; const vert = (d) => d.dir === 'N' || d.dir === 'S';
-    let corner; if (vert(A) && vert(B)) corner = A.pos[0] === B.pos[0] ? null : [A.pos[0], (A.pos[1] + B.pos[1]) / 2]; else if (!vert(A) && !vert(B)) corner = A.pos[1] === B.pos[1] ? null : [(A.pos[0] + B.pos[0]) / 2, A.pos[1]]; else corner = vert(A) ? [A.pos[0], B.pos[1]] : [B.pos[0], A.pos[1]];
-    if (!corner) dashLine(A.pos[0], A.pos[1], B.pos[0], B.pos[1], id); else { dashLine(A.pos[0], A.pos[1], corner[0], corner[1], id); dashLine(corner[0], corner[1], B.pos[0], B.pos[1], id); }
-  }
-  const dashGeo = cham(0.09, 0.025, 0.55, 0.008);
-  for (const [x, z, ry, rid] of guideDashes) { const t = tileAt(Math.floor(x / CELL), Math.floor(z / CELL)); if (t === T.PIT) continue; pushInst(rid, 'pathGuide', dashGeo, guideMat, mat4(x, t === T.BRIDGE ? 0.02 : 0.013, z, ry), { cast: false, receive: false }); }
   for (const R of rooms) flushBuckets(R);
 
   // depth beyond the walls: haze sheet over the abyss, sunken ruin silhouettes, planet landmarks in the void
@@ -574,6 +581,13 @@ function makePortal(M, cham) {
   const base = new THREE.Mesh(cham(3.4, 0.24, 1.2, 0.05), M.wall); base.position.y = 0.12; g.add(base);
   for (const s of [-1, 1]) { const p = new THREE.Mesh(cham(0.4, 1.0, 0.5, 0.04), M.carved || M.wall); p.position.set(s * 1.5, 0.5, 0); g.add(p); }
   g.userData.disc = disc; return g;
+}
+function engravedMaterial(M) { const m = new THREE.MeshStandardMaterial({ color: (M.grout?.color?.clone?.() || new THREE.Color(0x0a0a0c)).lerp(new THREE.Color(0x2a2620), 0.35), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }); m.name = 'engraved'; fxMats.add(m); return m; }
+/** Filled, low-contrast octagonal bands + a central lozenge: reads as carved stone, never as a ground telegraph. */
+function engravedMotifGeometry(r) {
+  const parts = [new THREE.RingGeometry(r * 0.86, r, 8, 1, PI / 8), new THREE.RingGeometry(r * 0.5, r * 0.58, 8, 1, PI / 8), new THREE.CircleGeometry(r * 0.22, 4)];
+  const pos = []; for (const p of parts) { const q = p.index ? p.toNonIndexed() : p; pos.push(...q.attributes.position.array); p.dispose(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.rotateX(-PI / 2); g.computeVertexNormals(); return g;
 }
 function runeCircleGeometry(r, ticks) {
   const parts = [new THREE.RingGeometry(r - 0.06, r, 64), new THREE.RingGeometry(r * 0.72 - 0.04, r * 0.72, 48), new THREE.RingGeometry(r * 0.2 - 0.04, r * 0.2, 24)];

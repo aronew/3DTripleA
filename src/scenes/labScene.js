@@ -69,7 +69,7 @@ export class LabScene {
     this.player.facing = Math.PI; // face north (up-screen)
     this.world.addEntity(this.player);
     this.spawnPoint = { ...spawn.player };
-    this.cameraRig.follow(this.player); this.cameraRig.setBounds({ minX: bounds.minX + 4, maxX: bounds.maxX - 4, minZ: bounds.minZ + 3, maxZ: bounds.maxZ - 1 });
+    this.cameraRig.follow(this.player); this.cameraRig.setBounds({ minX: bounds.minX + 5, maxX: bounds.maxX - 5, minZ: bounds.minZ + 3, maxZ: bounds.maxZ - 4.5 }); // N3: keep the south lava band out from behind the HUD
     this.cameraRig.setOccluders(occluders.length ? occluders : this._findOccluders());
     // ---- enemies
     const sysMod = (await load(ENEMY, '../game/enemies/index.js')) || (await load(ENEMY, '../game/enemies/system.js'));

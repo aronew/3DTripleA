@@ -34,6 +34,7 @@ export class DamageNumbers {
   spawn(x, y, z, value, { crit = false, element = 'physical', tick = false, player = false, blocked = false, key = null } = {}) {
     if (!this.layer || !this.enabled) return;
     const MERGE = 0.38;
+    if (key && blocked) for (const it of this.items) if (it.active && it.key === key && it.blocked) { it.age = Math.min(it.age, 0.04); return; } // N8: one 'blocked' per target
     if (key && !blocked) {
       for (const it of this.items) {
         if (it.active && it.key === key && it.age < MERGE && it.tick === tick && !it.blocked) {

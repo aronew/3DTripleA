@@ -273,9 +273,9 @@ export class FX {
     const pp = point || projPos(proj); if (!pp || !vis) return; const px = x ?? pp.x, pz = z ?? pp.z; const y = pp.y > 0.2 ? pp.y : 1.0;
     const big = (proj.aoe || 0) > 1 || proj.explode || (proj.radius || 0) > 0.7;
     const vx = proj.vel?.x ?? proj.dirX ?? 0, vz = proj.vel?.z ?? proj.dirZ ?? 1;
-    this.flash(px, y, pz, big ? 1.6 : 0.75, big ? 0.13 : 0.08, vis.color, vis.core, 4, 2);
+    const enemyP = proj.team === 'enemy'; this.flash(px, y, pz, (big ? 0.9 : 0.5) * (enemyP ? 0.8 : 1), big ? 0.08 : 0.05, vis.color, vis.core, 4, enemyP ? 1.1 : 1.6);
     this.sparks(px, y, pz, -vx, -vz, big ? 16 : 8, vis.particle, { speed: big ? 9 : 6, spread: big ? 3.1 : 1.2, life: 0.3 });
-    if (big) { this.ring(px, pz, proj.aoe || 2, 0.35, vis.color, vis.core, 1.6, 0.85); this.light(px, 1, pz, vis.color, 6, 0.3); this.embers(px, 0.2, pz, 12, vis.particle, { radius: 0.8, height: 0.6, life: 0.7 }); }
+    if (big) { this.ring(px, pz, proj.aoe || 2, 0.25, vis.color, vis.core, 1.0, 0.5); this.light(px, 1, pz, vis.color, 2.5, 0.18); this.embers(px, 0.2, pz, 12, vis.particle, { radius: 0.8, height: 0.6, life: 0.7 }); }
   }
   // ---------------------------------------------------------------- guns (hybrid combat)
   /**
@@ -306,8 +306,8 @@ export class FX {
     if (kind === 'scatter') {
       const n = pellets ?? 7, spr = spread ?? 0.22, len = range ?? 9;
       for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * 2 * spr + (frand() - 0.5) * spr * 0.3; const c = Math.cos(a), s2 = Math.sin(a); const ex = dx * c + dz * s2, ez = -dx * s2 + dz * c; const l = len * (0.8 + frand() * 0.25);
-        this.guns.tracer(m, _gb.set(m.x + ex * l, m.y, m.z + ez * l), { color: glow, core, width: 0.035, life: 0.09, travel: 0.04, intensity: 2.0 }); }
-      muzzleFlash(0.5, 0.06); shell(2); this.sparks(m.x, m.y, m.z, dx, dz, 6, sp, { speed: 9, spread: 0.5, life: 0.18, size: 0.13 });
+        this.guns.tracer(m, _gb.set(m.x + ex * l, m.y, m.z + ez * l), { color: glow, core, width: 0.035, life: 0.08, travel: 0.04, intensity: 1.3 }); }
+      muzzleFlash(0.36, 0.05); shell(2); this.sparks(m.x, m.y, m.z, dx, dz, 4, sp, { speed: 9, spread: 0.5, life: 0.16, size: 0.12, intensity: 1.8 });
       this.dustPuff(m.x + dx * 0.4, m.z + dz * 0.4, 2, { r: 0.6, g: 0.7, b: 0.75, alpha: 0.18, size: 0.3, dirx: dx * 1.5, dirz: dz * 1.5 });
       return;
     }
@@ -315,8 +315,8 @@ export class FX {
     // hitscan rifle / pistol
     const len = range ?? 18; const end = to ? _gb.set(to.x, to.y ?? m.y, to.z) : _gb.set(m.x + dx * len, m.y + dy * len, m.z + dz * len);
     const pistol = kind === 'pistol';
-    this.guns.tracer(m, end, { color: glow, core, width: pistol ? 0.04 : 0.055, life: pistol ? 0.08 : 0.11, travel: Math.min(0.06, end.distanceTo(m) / 400) });
-    muzzleFlash(pistol ? 0.26 : 0.36, 0.05); if (!pistol || frand() < 0.5) shell(1);
+    this.guns.tracer(m, end, { color: glow, core, width: pistol ? 0.06 : 0.1, life: pistol ? 0.09 : 0.13, travel: Math.min(0.06, end.distanceTo(m) / 400), intensity: 3.0 });
+    muzzleFlash(pistol ? 0.36 : 0.52, 0.06); if (!pistol) this.light(m.x, m.y, m.z, glow, 2.5, 0.06, 4); if (!pistol || frand() < 0.5) shell(1);
     if (to || hit) this.sparks(end.x, end.y, end.z, -dx, -dz, 4, sp, { speed: 6, spread: 1.2, life: 0.18, size: 0.13 });
   }
   /** Heat vent: light steam + motes from the shoulders/back (overheat, reload, cannon shots). */
@@ -386,6 +386,15 @@ export class FX {
     on('death', (p) => { this.death(p); this.telegraphs.cancel(p.entity); });
     on('boss:phase', (p) => this.bossPhase(p));
     on('gun:fire', (p) => this.gunFire(p));
+    // small feedback cues (A/C hooks)
+    const at = (e) => posOf(e);
+    on('enemy:blink', (p) => { const a = p.from || at(p.entity), b = p.to || at(p.entity); if (!a) return; for (const q of [a, b]) if (q) { const g = this.cards.ghost.spawn(q.x, 0, q.z, 0.22, 0.5, 0.85); g.u.uColor.value.set('#ff5a3a'); g.u.uColor2.value.set('#ffc0a0'); g.u.uIntensity.value = 1.4; g.u.uAlpha.value = 0.5; this.sparks(q.x, 1, q.z, 0, 1, 5, [1, 0.35, 0.2], { speed: 3, spread: 3.1, life: 0.22, size: 0.12, intensity: 1.8 }); } });
+    on('boss:punish', (p) => { const q = at(p.boss); if (q) this.ring(q.x, q.z, (p.boss.radius || 1.5) * 1.8, 0.4, '#e8fdff', '#3fe3ff', 1.2, 0.8); });
+    on('gun:lastRound', (p) => { const q = at(p.entity); if (q) this.flash(q.x, 1.3, q.z, 0.45, 0.08, '#3fe3ff', '#ffffff', 6, 1.4); });
+    on('reload:perfect', (p) => { const q = at(p.entity); if (q) { this.ring(q.x, q.z, 1.2, 0.25, '#3fe3ff', '#ffffff', 1.4, 0.8); this.sparks(q.x, 1.2, q.z, 0, 1, 8, [0.55, 0.92, 1], { speed: 4, spread: 3.1, up: 1, life: 0.3, size: 0.13, intensity: 2 }); } });
+    on('reload:jam', (p) => { const q = at(p.entity); if (q) { this.sparks(q.x, 1.2, q.z, 0, 1, 6, [1, 0.5, 0.2], { speed: 3, spread: 3.1, up: 1, life: 0.25, size: 0.12, intensity: 1.8 }); this.ventPuff(p.entity, 3); } });
+    on('player:perfectDash', (p) => { const q = at(p.entity); if (q) { this.ring(q.x, q.z, 1.6, 0.3, '#e8fdff', '#3fe3ff', 1.5, 0.9); const g = this.cards.ghost.spawn(q.x, 0, q.z, 0.3, 0.55, 0.9); g.u.uColor.value.set('#3fe3ff'); g.u.uColor2.value.set('#ffffff'); g.u.uIntensity.value = 2; g.u.uAlpha.value = 0.8; } });
+    on('dash:refund', (p) => { const q = at(p.entity); if (q) this.embers(q.x, 0.4, q.z, 6, [0.45, 0.9, 1], { radius: 0.4, height: 1, rise: 1.5, life: 0.35, size: 0.11, intensity: 2 }); });
     on('gun:beam:stop', (p) => this.guns.stopBeam(p.entity));
     on('gun:overheat', (p) => this.ventPuff(p.entity, 8, true));
     on('gun:reload', (p) => this.ventPuff(p.entity, 3));

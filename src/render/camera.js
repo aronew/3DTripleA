@@ -128,22 +128,27 @@ export class CameraRig {
   }
   /** Is the player (chars[0]) hidden behind another character (boss, brute)? Sets this.playerOccluded. */
   _checkCharOcclusion(chars) {
-    const p = chars[0]; this.playerOccluder = null;
-    if (p && p.alive !== false) {
-      const cam = this.camera.position, px = p.pos.x, py = 1.0, pz = p.pos.z;
-      const dx = px - cam.x, dy = py - cam.y, dz = pz - cam.z, L2 = dx * dx + dy * dy + dz * dz;
-      for (let i = 1; i < chars.length; i++) {
-        const e = chars[i]; if (!e || e.alive === false) continue;
-        const h = e.height || 2, r = (e.radius || 0.5) * 1.1;
+    // N1: screen-space test — project each large character's bounding cylinder to NDC and check whether the
+    // hunter's feet/chest/head land inside it while that character is nearer the camera.
+    const p = this.target || chars[0]; this.playerOccluder = null;
+    if (p && p.alive !== false && p.pos) {
+      const cam = this.camera, cp = cam.position, v = this._occV || (this._occV = new THREE.Vector3());
+      const pts = this._occP || (this._occP = [0.3, 1.0, 1.7].map(() => new THREE.Vector2()));
+      [0.3, 1.0, 1.7].forEach((y, k) => { v.set(p.pos.x, y, p.pos.z).project(cam); pts[k].set(v.x, v.y); });
+      const pd = Math.hypot(p.pos.x - cp.x, p.pos.z - cp.z);
+      for (const e of chars) {
+        if (!e || e === p || e.alive === false || !e.pos) continue;
+        const h = e.height || 2, r = (e.radius || 0.5) * (e.kind === 'boss' ? 1.6 : 1.15);
         if (h < 2.2 && e.kind !== 'boss') continue; // only large silhouettes can hide the hunter
-        // closest approach between the view ray and the enemy's vertical axis, sampled at 3 heights
-        for (const yy of [h * 0.3, h * 0.6, h * 0.9]) {
-          const ex = e.pos.x - cam.x, ey = yy - cam.y, ez = e.pos.z - cam.z;
-          const u = (ex * dx + ey * dy + ez * dz) / L2; if (u <= 0 || u >= 0.97) continue;
-          const qx = cam.x + dx * u - e.pos.x, qz = cam.z + dz * u - e.pos.z, qy = cam.y + dy * u - yy;
-          if (qx * qx + qz * qz < r * r && Math.abs(qy) < h * 0.35) { this.playerOccluder = e; break; }
+        if (Math.hypot(e.pos.x - cp.x, e.pos.z - cp.z) >= pd) continue; // must be in front of the hunter
+        let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+        for (let c = 0; c < 8; c++) {
+          v.set(e.pos.x + (c & 1 ? r : -r), c & 4 ? h : 0, e.pos.z + (c & 2 ? r : -r)).project(cam);
+          x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
         }
-        if (this.playerOccluder) break;
+        const sx = (x1 - x0) * 0.12, sy = (y1 - y0) * 0.08; // shrink: cylinder corners overestimate the silhouette
+        let hidden = 0; for (const q of pts) if (q.x > x0 + sx && q.x < x1 - sx && q.y > y0 + sy && q.y < y1 - sy) hidden++;
+        if (hidden >= 2) { this.playerOccluder = e; break; }
       }
     }
     const occ = !!this.playerOccluder;

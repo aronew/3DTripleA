@@ -42,7 +42,7 @@ export class Player {
     this.moveVel = new THREE.Vector3(); this.moveIn = { x: 0, z: 0 };
     this.aimDir = { x: 0, z: 1 }; this.aimSource = 'facing'; this.aimHoldT = 0; this._aimPt = new THREE.Vector3();
     this.loadout = (o.loadout || DEFAULT_HYBRID_LOADOUT).filter((id) => ALL[id]); if (!this.loadout.length) this.loadout = ['glaive']; this.weaponIndex = 0;
-    this.gunStates = {}; this.reload = null; this.aimDist = 8; this.cameraAimLead = 0; this._perfectDodgeCd = 0;
+    this.explicitLoadout = !!o.loadout; this.gunStates = {}; this.reload = null; this.aimDist = 8; this.cameraAimLead = 0; this._perfectDodgeCd = 0;
     this.atk = null; this.comboNext = null; this.comboLinger = 0;
     this.charge = null; this.dash = null; this.heal = null; this.hurt = null;
     this.dashCharges = T.dash.charges; this.dashRecharge = 0;

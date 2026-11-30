@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { getThemeMaterials, tickMaterials } from '../materials/index.js';
 import { chamferBox, lathe, put, mergeStatic } from './geo.js';
 import * as K from './kit.js';
+const beamTo = (p, m, a, b, w, d) => K.beam(p, m, a, b, w, d, 0.1);
 import { LANDMARKS } from './landmarks.js';
 import { createParticles, hazeCard, createHeightFog, createBackdrop } from './atmosphere.js';
 
@@ -105,6 +106,20 @@ export function buildArena(theme, rng, opts = {}) {
   const lmFn = LANDMARKS[theme.landmark] || LANDMARKS.forgeStatue; const lm = lmFn(theme, rng); lm.position.set(0, 0, -PZ - 9.5); root.add(lm);
   // abyss under everything (catches the eye where floors end)
   put(root, new THREE.PlaneGeometry(200, 200).rotateX(-PI / 2), M.abyss, 0, PIT_Y - 0.5, 0, 0, { cast: false, receive: false });
+
+  // ---------------------------------------------------------------- D-004: the landmark reaches into gameplay framing
+  // colossal bronze fingers grip over the north wall either side of the overlook; forge glow spills onto the north floor.
+  if (theme.landmark === 'forgeStatue') {
+    for (const s of [-1, 1]) for (let f = 0; f < 4; f++) {
+      const x = s * (4.4 + f * 0.95), len = 2.4 + (f === 1 || f === 2 ? 0.4 : 0);
+      beamTo(stat, M.metal, [x, 1.3, -wz - 1.6], [x + s * 0.1, 1.5, -wz + 0.1], 0.8, 0.75);
+      beamTo(stat, M.metal, [x + s * 0.1, 1.5, -wz + 0.1], [x + s * 0.12, 0.15, -PZ + 0.85 - (len - 2.4)], 0.7, 0.66);
+      put(stat, chamferBox(0.62, 0.12, 0.3, 0.03), M.metalDark, x + s * 0.1, 1.55, -wz + 0.05);
+    }
+    colliders.push({ minX: -8.4, maxX: -3.9, minZ: -PZ, maxZ: -PZ + 1.3 }, { minX: 3.9, maxX: 8.4, minZ: -PZ, maxZ: -PZ + 1.3 });
+  }
+  K.lightMarker(stat, 0, 1.2, -PZ + 0.8, { color: theme.palette.glow, intensity: 7, distance: 14, decay: 1.2, priority: 3.5, flicker: true });
+  stat.add(hazeCard(theme, M, 0, 0.6, -PZ + 1.5, 2 * PX, 4, (theme.hazeIntensity ?? 0.3) * 0.5));
 
   // ---------------------------------------------------------------- west gate + bridge
   const gt = K.gate(theme, rng, { width: 4, height: 4, open: false }); gt.position.set(-wx, 0, 0); gt.rotation.y = PI / 2; root.add(gt); occluders.push(gt);
