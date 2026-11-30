@@ -11,6 +11,6 @@ export default async function ({ page }) {
   let n = 0;
   for (const p of plan) {
     await ev((p) => { const g = window.__game; g.control({ move: p.move, aimPoint: p.aim, held: [] }); if (p.press) g.press(p.press); g.step(4); }, p);
-    await page.screenshot({ path: `captures/tmp/critic_v_mo_${String(n++).padStart(2, '0')}.png`, clip: { x: 240, y: 60, width: 800, height: 600 } });
+    await page.screenshot({ path: `${process.env.CV_OUT || 'captures/tmp/critic_v_mo'}_${String(n++).padStart(2, '0')}.png`, clip: { x: 240, y: 60, width: 800, height: 600 } });
   }
 }
