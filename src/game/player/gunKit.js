@@ -151,6 +151,8 @@ export function startReload(p, w, forced = false) {
   const frames = Math.max(6, Math.round((w.heat ? (forced ? w.heat.overheatFrames : R.frames) : R.reloadFrames) * k));
   const perfect = [Math.round(R.perfect[0] * k), Math.max(Math.round(R.perfect[0] * k), Math.round(R.perfect[1] * k))];
   p.reload = { f: 0, frames, perfect, jammed: false, weapon: w.id, kind: w.heat ? 'vent' : 'mag', forced };
+  // G2-A: presses that led here (R on empty, fire on empty) must never count as early timing presses
+  p.buffer?.clear('reload'); p.buffer?.clear('attack');
   p.atk = null; p.charge = null; p._setState('reload');
   p.events?.emit('reload:start', { entity: p, weapon: w.id, frames, perfect, kind: p.reload.kind, mag: g.mag });
   p.events?.emit('gun:reload', { entity: p, weapon: w.id, kind: p.reload.kind, frames });
@@ -158,8 +160,9 @@ export function startReload(p, w, forced = false) {
 }
 
 /** Active-reload input: returns 'perfect' | 'jam' | null. */
+export const RELOAD_GRACE = 8; // frames at reload start in which timing presses are ignored
 export function reloadPress(p) {
-  const r = p.reload; if (!r || r.jammed) return null;
+  const r = p.reload; if (!r || r.jammed || r.f < RELOAD_GRACE) return null;
   if (r.f >= r.perfect[0] && r.f <= r.perfect[1]) { finishReload(p, true); return 'perfect'; }
   if (r.f < r.perfect[0]) { r.jammed = true; const w = p.weaponDef(r.weapon); r.frames += Math.round((w.ammo?.jamFrames ?? 20) * reloadMul(p)); p.events?.emit('reload:jam', { entity: p, weapon: r.weapon }); return 'jam'; }
   return null;

@@ -384,7 +384,7 @@ export class Player {
     if (st.elementBonuses && st.elementBonuses[el]) dmg *= st.elementBonuses[el];
     let burnFromBuff = false;
     for (const b of this.buffs) { if (b.damagePct) dmg *= 1 + b.damagePct / 100; if (b.status === 'burn') burnFromBuff = true; }
-    if (this.empower && !ranged) { dmg *= 1 + this.empower.damagePct / 100; this.empower = null; }
+    if (this.empower && !sidearm) { dmg *= 1 + this.empower.damagePct / 100; this.empower = null; }
     const hit = { ...tpl, damage: Math.max(1, Math.round(dmg)), poiseDamage: (tpl.poiseDamage || 0) * (st.poiseDamageMult || 1), cameraKick: tpl.cameraKick ?? def.cameraKick,
       tags: [...(tpl.tags || []), def.kind, ...(ranged ? ['projectile'] : [])], attackKind: def.kind, finisher: def.kind === 'light' && !def.next, gun: ranged && !sidearm };
     if (!ranged) hit.closePoise = 1.3; // melee stays worth it: +30% poise damage within close range (see world)
@@ -448,7 +448,7 @@ export class Player {
     if (this.dashCharges === this.maxDashCharges) this.dashRecharge = D.recharge;
     this.dashCharges--;
     this.facing = Math.atan2(dx, dz);
-    this.dash = { t: 0, dx, dz, x0: this.pos.x, z0: this.pos.z, perfect: false }; this.atk = null; this.charge = null; this.heal = null; this.hurt = null; this.reload = null;
+    this.dash = { t: 0, dx, dz, x0: this.pos.x, z0: this.pos.z, perfect: false }; this._dashToken = { perfect: false, endFrame: Infinity }; this.atk = null; this.charge = null; this.heal = null; this.hurt = null; this.reload = null;
     this._setState('dash');
     const dist = this.world.collision.raycast ? Math.min(D.distance, this.world.collision.raycast(this.pos.x, this.pos.z, dx, dz, D.distance) ) : D.distance;
     this.procs.trigger('dash', { pos: { x: this.pos.x, z: this.pos.z } });
@@ -471,6 +471,7 @@ export class Player {
       // G1-13: dashing straight into a wall must not waste a charge
       const moved = Math.hypot(this.pos.x - ds.x0, this.pos.z - ds.z0);
       if (moved < 1.2 && this.dashCharges < this.maxDashCharges) { this.dashCharges++; this.events?.emit('dash:refund', { entity: this, moved }); }
+      if (this._dashToken) this._dashToken.endFrame = this.world.frame;
       this.events?.emit('dash:end', { entity: this, moved }); this.procs.trigger('dash_end', { pos: this.pos });
       this._setState('move');
     }
@@ -523,8 +524,9 @@ export class Player {
     // reload is dash-cancellable at any frame (progress is lost); swap also cancels
     if (!first && this._tryActions(CTX_DASH_ONLY)) { this.events?.emit('reload:cancel', { entity: this, weapon: r.weapon }); this._runCurrent(dt); return; }
     if (!first && this._has('swap')) { this._consume('swap'); this.reload = null; this._setState('move'); this._swap(); return; }
-    // active reload: the `reload` (R / pad B) or attack press during the reload is the timing press
-    if (!r.forced || this.weapon.heat) for (const act of ['reload', 'attack']) if (this._has(act)) { this._consume(act); const res = reloadPress(this); if (res === 'perfect') { this._locomote(dt, 1); return; } break; }
+    // active reload: only the `reload` action (R / pad B) is a timing press (Gears-style); fire presses never jam
+    if (this._has('attack')) this._consume('attack');
+    if ((!r.forced || this.weapon.heat) && this._has('reload')) { this._consume('reload'); if (reloadPress(this) === 'perfect') { this._locomote(dt, 1); return; } }
     r.f++;
     this._locomote(dt, 0.8);
     if (this.aimSource !== 'move' && this.aimSource !== 'facing') this._turnToward(this.aimDir.x, this.aimDir.z, 30, dt);
@@ -532,8 +534,14 @@ export class Player {
   }
   /** Invulnerable overlap with a live enemy attack (dash i-frames) → perfect dodge payoff, once per dash. */
   _onEvade(p) {
-    if (this.state !== 'dash' || !this.dash || this.dash.perfect || this._perfectDodgeCd > 0) return;
-    this.dash.perfect = true; this._perfectDodgeCd = 0.5;
+    const tok = this._dashToken;
+    // perfect dodge: near-miss reported by the world while dashing or within 8 frames after the dash ended
+    if (p.perfect === false || !tok || tok.perfect || this._perfectDodgeCd > 0) return;
+    if (!(this.state === 'dash' || this.world.frame - tok.endFrame <= 8)) return;
+    tok.perfect = true; this._perfectDodgeCd = 0.5;
+    // base reward (no affix needed): next hit +50% damage and a dash charge back
+    this.empower = { damagePct: Math.max(50, this.empower?.damagePct || 0), until: this.world.time + 2.5 };
+    if (this.dashCharges < this.maxDashCharges) this.dashCharges++;
     this.events?.emit('player:perfectDash', { entity: this, source: p.source || p.attacker || null });
     this.ctx.gfx?.screenFlash?.(0x3fe3ff, 0.12);
     if (!this.ctx.settings?.get?.('reducedMotion')) this.world.requestSlowmo?.(0.4, 0.25);

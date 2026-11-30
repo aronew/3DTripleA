@@ -58,6 +58,7 @@ export class Enemy {
     this.stateT += dt; this.sinceHit += dt;
     if (!this.alive) { this.deathT += dt; this.integrate(dt, true); if (this.deathT > DESPAWN_AFTER && !this.removed) this.sys.despawn(this); return; }
     this.tickStatuses(dt); if (!this.alive) return;
+    if (this.tickFreeze(dt)) { this.integrate(dt, false); return; }
     for (const k in this.cooldowns) if (this.cooldowns[k] > 0) this.cooldowns[k] -= dt;
     if (this.flinchImmuneT > 0) this.flinchImmuneT -= dt; this.hyper = false;
     this.wish.speed = 0; this.wantFacing = null; this.turnMult = 1;
@@ -70,12 +71,30 @@ export class Enemy {
       case 'reposition': if (!tgt) { this.setState('idle'); break; } this.brain.reposition(this, dt, tgt); break;
       case 'attack': this.runAttack(dt, tgt); break;
       case 'flinch': if (this.stateT >= (this.def.flinchTime || 0.3)) this.setState('approach'); break;
+      case 'blink': this.invulnerable = true; this.wish.speed = 0;
+        if (this.stateT >= 0.45) { const b = this.blinkTo; if (b) { const r = this.sys.col ? this.sys.col.resolve(b.x, b.z, this.radius) : b; this.pos.x = r.x; this.pos.z = r.z; } this.invulnerable = false; this.cooldowns.blink = 4; this.sys.emit('enemy:blink', { entity: this }); this.setState('approach'); }
+        break;
       case 'stagger': if (this.stateT >= this.def.staggerTime) { this.poise = this.maxPoise; this.setState('approach'); } break;
       default: break;
     }
     this.integrate(dt, false);
   }
 
+  /**
+   * Gun micro-freeze (G2-C): GameWorld sets freezeT/hitFreezeT on hit. We hold AI + rig for those frames, at most one
+   * freeze per 0.15 s (rapid fire can't lock an enemy) and never during telegraph/active (decal timers must stay in sync).
+   */
+  tickFreeze(dt) {
+    const f = this.freezeT || 0; if (f <= 0) { this._frozen = false; return false; }
+    const committed = this.atk && (this.atk.phase === 'telegraph' || this.atk.phase === 'active');
+    if (!this._frozen) {
+      if (committed || this.sys.time - (this._lastFreeze ?? -9) < 0.15) { this.freezeT = 0; this.hitFreezeT = 0; return false; }
+      this._frozen = true; this._lastFreeze = this.sys.time; this.freezeT = Math.min(f, 0.08);
+    }
+    this.freezeT -= dt; this.hitFreezeT = Math.max(0, this.freezeT); this.wish.speed = 0; this.vel.multiplyScalar(0.5);
+    if (this.freezeT <= 0) { this.freezeT = 0; this._frozen = false; }
+    return true;
+  }
   setState(s) { this.prevState = this.state; this.state = s; this.stateT = 0; if (s !== 'attack') this.superArmor = false; }
 
   patrol(dt, tgt) {
@@ -238,6 +257,7 @@ export class Enemy {
         A.startX = this.pos.x; A.startZ = this.pos.z; A.endX = tx; A.endZ = tz;
         A.shapes.push(makeShape('circle', tx, tz, { r: s.r }));
       } else {
+        if (!this.sys.onScreen(this)) { this.cancelAttack(); this.setState('approach'); return; } // G2-L: never lob from off-screen
         const sh = s.type === 'ring' ? makeShape('ring', tx, tz, { r: s.r, inner: s.inner }) : makeShape('circle', tx, tz, { r: s.r });
         this.sys.hazard(this, sh, dur, a.active, this.makeHit(a), a.id, COLORS.telegraph); // lobbed: committed once thrown
         this.sys.emit('enemy:lob', { entity: this, x: tx, z: tz, time: dur });
@@ -288,7 +308,7 @@ export class Enemy {
       if (a.wave) this.sys.addHitbox(this, cloneShape(A.shapes[1]), this.makeHit({ ...a, ...a.wave, id: a.id + '_wave' }), a.wave.time, a.id + '_wave', { wave: a.wave });
       this.sys.emit('camera:shake', { strength: 0.35, duration: 0.3 });
     } else {
-      this.sys.addHitbox(this, A.shapes[0], this.makeHit(a, A.dirX, A.dirZ), a.active, a.id);
+      this.sys.addHitbox(this, A.shapes[0], this.makeHit(a, A.dirX, A.dirZ), a.active, a.id, { pull: !!a.pull });
       if (a.kind === 'explode') this.sys.emit('camera:shake', { strength: 0.2, duration: 0.2 });
     }
   }
@@ -446,7 +466,7 @@ export class Enemy {
     else st.action = null;
     const hr = this._hitReact; if (hr.strength > 0) { hr.t += dt * 4; if (hr.t >= 1) { hr.strength = 0; st.hitReact = null; } else st.hitReact = hr; } else st.hitReact = null;
     if (this.flashT > 0 || this._flashOn) { this.flashT = Math.max(0, this.flashT - dt); const a = this.flashT / FLASH; try { this.rig.setTint?.(this.flashColor, a * 0.85); } catch { /* optional */ } this._flashOn = a > 0; }
-    try { this.rig.update(dt, st); } catch (e) { if (!this._rigErr) { this._rigErr = true; console.warn('[enemies] rig.update failed', this.type, e); } }
+    try { this.rig.update(this._frozen ? 0 : dt, st); } catch (e) { if (!this._rigErr) { this._rigErr = true; console.warn('[enemies] rig.update failed', this.type, e); } }
   }
   /** UI-friendly snapshot. */
   info() { return { id: this.id, type: this.type, hp: this.hp, maxHp: this.maxHp, state: this.state, poise: this.poise, maxPoise: this.maxPoise, attack: this.atk?.def.id ?? null, phase: this.atk?.phase ?? null }; }

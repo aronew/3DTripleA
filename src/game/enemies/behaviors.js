@@ -75,12 +75,33 @@ export const BRAINS = {
     reposition(e, dt, t) { e.faceToward(t.pos.x, t.pos.z); const d = distTo(e, t); if (d < e.def.keepRange[0]) e.navAway(t.pos.x, t.pos.z, e.def.speed * 0.8); if (e.stateT > 0.5) e.setState('approach'); },
   },
 
+  // Blinker (Ilyth tide_caster): ranged kiting, but when crowded it blinks to a tide pool 6–8 m away (destination decal first).
+  blinker: {
+    approach(e, dt, t) {
+      const d = distTo(e, t);
+      if (d < e.def.fleeRange + 0.6 && (e.cooldowns.blink ?? 0) <= 0) {
+        const col = e.sys.col; const base = Math.atan2(e.pos.x - t.pos.x, e.pos.z - t.pos.z);
+        for (let k = 0; k < 12; k++) {
+          const a = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.45; const r = 6.5 + (k % 3) * 0.7;
+          const x = t.pos.x + Math.sin(a) * r, z = t.pos.z + Math.cos(a) * r;
+          if (col && (col.overlaps(x, z, e.radius + 0.1) || !col.lineOfSight(t.pos.x, t.pos.z, x, z))) continue;
+          e.blinkTo = { x, z }; e.sys.telegraph(e, { type: 'circle', x, z, r: 0.9, angle: 0, facing: 0, len: 0, width: 0, inner: 0 }, 0.45, 'blink', 0x3fe3ff);
+          e.setState('blink'); return;
+        }
+      }
+      BRAINS.ranged.approach(e, dt, t);
+    },
+    reposition(e, dt, t) { BRAINS.ranged.reposition(e, dt, t); },
+  },
+
   // Brute: pound up close, charge across open ground (needs a clear lane), lumbers otherwise.
   heavy: {
     approach(e, dt, t) {
       const d = distTo(e, t);
       const pound = e.cooldowns.pound <= 0 && d <= 3.0 ? e.def.attacks.find((x) => x.id === 'pound') : null;
       if (pound && e.tryAttack(pound, t)) return;
+      const grasp = (e.cooldowns.grasp ?? 1) <= 0 && d >= 3.5 && d <= 6.5 ? e.def.attacks.find((x) => x.id === 'grasp') : null; // Varn tome_brute
+      if (grasp && e.facingDiff(t.pos.x, t.pos.z) < 0.5 && e.tryAttack(grasp, t)) return;
       const charge = e.cooldowns.charge <= 0 && d >= 4.5 && d <= 13 ? e.def.attacks.find((x) => x.id === 'charge') : null;
       if (charge && e.facingDiff(t.pos.x, t.pos.z) < 0.6 && e.sys.laneClear(e, t, charge.shape.width / 2) && e.tryAttack(charge, t)) return;
       e.navTo(t.pos.x, t.pos.z, e.def.speed, dt);

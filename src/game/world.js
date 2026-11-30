@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import { CollisionWorld } from '../core/collision.js';
 import { RNG } from '../core/rng.js';
 import { Hitbox, shapeHitsCircle } from './combat/hitboxes.js';
-const shapeHitsCircleWS = (ws, e) => shapeHitsCircle(ws, e.pos.x, e.pos.z, e.radius || 0.4);
 import { initCombatant, tickCombatant, statusStacks, STATUS_DEFS, shockChainDamage, hasTag } from './combat/damage.js';
 import { HitboxDebugDraw } from './combat/debugDraw.js';
 import { shapeContains, HIT_PAD_FACTOR } from './enemies/shapes.js';
@@ -127,7 +126,7 @@ export class GameWorld {
       target.knock.x += dir.x * result.knockback; target.knock.z += dir.z * result.knockback;
       const s = Math.hypot(target.knock.x, target.knock.z); if (s > 18) { target.knock.x *= 18 / s; target.knock.z *= 18 / s; }
     }
-    if (hit.microFreeze > 0) { target.freezeT = Math.max(target.freezeT || 0, hit.microFreeze); target.hitFreezeT = target.freezeT; this.events?.emit('hit:freeze', { target, duration: hit.microFreeze }); }
+    if (hit.microFreeze > 0) { target.freezeT = Math.max(target.freezeT || 0, hit.microFreeze); target.hitFreezeT = target.freezeT; target.freezeUntil = this.time + target.freezeT; this.events?.emit('hit:freeze', { target, duration: hit.microFreeze }); }
     if (managed) {
       target.flashT = HIT_FLASH;
       if (target.rig?.setTint && !target.rig.isFallback) { target.rig.setTint(0xffffff, 0); target.rig.setTint(0xffffff, 0.9); } // edge-triggered rigs: once per hit
@@ -336,24 +335,36 @@ export class GameWorld {
    * Covers the EnemySystem (which skips invulnerable targets without reporting) and our own enemy-team hitboxes.
    */
   _probeEvades() {
-    const p = this.player; if (!p || !p.alive || !p.invulnerable) return;
-    const pad = (p.radius || 0.4) * HIT_PAD_FACTOR, ev = this._evaded;
+    const p = this.player; if (!p || !p.alive) return;
+    const NEAR = 7; // G2-D near-miss window (frames either side of a hitbox's activation)
+    // ring buffer of recent player positions + dash i-frame flags (no per-frame allocation)
+    const H = this._hist || (this._hist = Array.from({ length: NEAR + 2 }, () => ({ x: 0, z: 0, iframe: false, frame: -99 })));
+    const slot = H[this.frame % H.length]; slot.x = p.pos.x; slot.z = p.pos.z; slot.iframe = !!(p.invulnerable && p.state === 'dash'); slot.frame = this.frame;
+    const pad = (p.radius || 0.4) * HIT_PAD_FACTOR, ev = this._evaded, seen = this._seen || (this._seen = new WeakMap());
+    const check = (src, inside) => {
+      if (ev.has(src)) return;
+      let first = seen.get(src); if (first === undefined) { first = this.frame; seen.set(src, first); }
+      const age = this.frame - first;
+      if (age <= NEAR) {
+        // near miss: i-framed inside the locked shape at any frame within ±NEAR of activation
+        for (const h of H) if (h.iframe && h.frame >= first - NEAR && h.frame <= this.frame && inside(h.x, h.z)) { ev.add(src); this.events?.emit('evade', { target: p, attacker: src.owner || null, source: src, hit: src.hit, perfect: true }); return; }
+      } else if (p.invulnerable && inside(p.pos.x, p.pos.z)) { ev.add(src); this.events?.emit('evade', { target: p, attacker: src.owner || null, source: src, hit: src.hit, perfect: false }); }
+    };
     const sys = this.enemySystem;
     if (sys) {
       for (const hb of sys.hitboxes) {
-        if (hb.live === false || !hb.shape || ev.has(hb) || hb.hitSet?.has?.(p)) continue;
-        if (shapeContains(hb.shape, p.pos.x, p.pos.z, pad)) { ev.add(hb); this.events?.emit('evade', { target: p, attacker: hb.owner || null, source: hb, hit: hb.hit }); }
+        if (hb.live === false || !hb.shape || hb.hitSet?.has?.(p)) continue;
+        check(hb, (x, z) => shapeContains(hb.shape, x, z, pad));
       }
       for (const pr of sys.projectiles) {
-        if (pr.alive === false || ev.has(pr) || pr.hitSet?.has?.(p)) continue;
-        const dx = p.pos.x - pr.x, dz = p.pos.z - pr.z, rr = (pr.radius || 0.3) + pad;
-        if (dx * dx + dz * dz <= rr * rr) { ev.add(pr); this.events?.emit('evade', { target: p, attacker: pr.owner || null, source: pr, hit: pr.hit }); }
+        if (pr.alive === false || pr.hitSet?.has?.(p)) continue;
+        check(pr, (x, z) => { const dx = x - pr.x, dz = z - pr.z, rr = (pr.radius || 0.3) + pad; return dx * dx + dz * dz <= rr * rr; });
       }
     }
     for (const hb of this.hitboxes) {
-      if (hb.team === 'player' || ev.has(hb) || !hb.isActive(this.time + this.dt * 0.5) || hb.hitSet.has(p.id)) continue;
+      if (hb.team === 'player' || !hb.isActive(this.time + this.dt * 0.5) || hb.hitSet.has(p.id)) continue;
       hb.resolve(this.time + this.dt);
-      if (shapeHitsCircleWS(hb.ws, p)) { ev.add(hb); this.events?.emit('evade', { target: p, attacker: hb.owner, source: hb, hit: hb.hit }); }
+      check(hb, (x, z) => shapeHitsCircle(hb.ws, x, z, p.radius || 0.4));
     }
   }
   /** Per rendered frame: sync visuals, hit flash, debug overlay. */
@@ -366,7 +377,7 @@ export class GameWorld {
         e.flashT = Math.max(0, e.flashT - realDt);
         const a = e.flashT / HIT_FLASH; if (!e.rig || e.rig.isFallback) e.rig?.setTint?.(0xffffff, a * 0.85); e._flashOn = a > 0;
       }
-      e.update?.(realDt, this);
+      e.update?.(e.freezeT > 0 ? 0 : realDt, this); // per-target hit-pause: hold the pose while micro-frozen
     }
     this.debug?.draw(this);
   }

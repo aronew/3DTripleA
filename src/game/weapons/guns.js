@@ -56,17 +56,18 @@ const RIFLE = {
 };
 
 // ───────────────────────────────── SCATTER CANNON — close-mid, pump blasts, huge poise
-const pellets = (n, spread, o) => ({ at: 0, kind: 'pellets', ammo: 1, pellets: n, spread, speed: 42, radius: 0.22, range: 8, falloff: { start: 3, end: 8, min: 0.3 }, y: 1.2, fwd: 0.8, ...o });
+// G2-G: full damage to ~5 m, ≥45% at 8 m; slightly tighter fans so 5–6 m targets still eat most pellets
+const pellets = (n, spread, o) => ({ at: 0, kind: 'pellets', ammo: 1, pellets: n, spread, speed: 44, radius: 0.24, range: 9, falloff: { start: 4.6, end: 8.2, min: 0.45 }, y: 1.2, fwd: 0.8, ...o });
 const SCATTER = {
   id: 'scatter', name: 'Scatter Cannon', gun: true, element: 'physical', model: 'scatter_cannon', moveSpeedMul: 0.95, fireMove: 0.85,
-  aimRange: 8, assist: { maxDist: 9, cone: 0.3 },
+  aimRange: 9, assist: { maxDist: 9.5, cone: 0.3 },
   ammo: { size: 6, reloadFrames: 62, perfect: [28, 36], jamFrames: 26, perfectBonus: { damagePct: 30 } },
   attacks: {
     scatter_l1: { id: 'scatter_l1', anim: 'gun_fire', kind: 'light', frames: { windup: 4, active: 1, recover: 22 }, move: 0.85, turn: { windup: 40, active: 40, recover: 14 },
-      shots: [pellets(7, 0.5, { hit: hit({ damage: 7, poiseDamage: 7, knockback: 2.2 }) })],
+      shots: [pellets(7, 0.36, { hit: hit({ damage: 6, poiseDamage: 7, knockback: 2.2 }) })],
       cancel: { dash: 5, chain: 16, chainEnd: 34 }, next: 'scatter_l2', auto: true, cameraKick: 0.16, recoil: 0.22, shake: 0.12 },
     scatter_l2: { id: 'scatter_l2', anim: 'gun_fire', kind: 'light', frames: { windup: 3, active: 1, recover: 24 }, move: 0.85, turn: { windup: 40, active: 40, recover: 14 },
-      shots: [pellets(9, 0.62, { hit: hit({ damage: 7, poiseDamage: 9, knockback: 3.2 }) })],
+      shots: [pellets(9, 0.46, { hit: hit({ damage: 6, poiseDamage: 9, knockback: 3.2 }) })],
       cancel: { dash: 4, chain: 99, chainEnd: 99 }, next: null, auto: true, cameraKick: 0.2, recoil: 0.26, shake: 0.16 },
   },
   heavy: {

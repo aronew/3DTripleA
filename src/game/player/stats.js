@@ -4,7 +4,7 @@ import { PLAYER_TUNING } from './tuning.js';
 // Base (common, level-1) weapon damage/attackSpeed in the meta item table → our attack defs are authored at these values.
 const META_BASE = { ember_glaive: { damage: 14, attackSpeed: 1.0 }, riftbreaker_hammer: { damage: 26, attackSpeed: 0.72 }, arc_pistol: { damage: 6, attackSpeed: 1.0 },
   // proposed gun bases (need F's item table entries; values = our authored per-shot baselines)
-  ember_rifle: { damage: 10, attackSpeed: 1.0 }, scatter_cannon: { damage: 7, attackSpeed: 1.0 }, void_lance: { damage: 4, attackSpeed: 1.0 } };
+  ember_rifle: { damage: 10, attackSpeed: 1.0 }, scatter_cannon: { damage: 6, attackSpeed: 1.0 }, void_lance: { damage: 4, attackSpeed: 1.0 } };
 const ARCHETYPE_TO_WEAPON = { glaive: 'glaive', hammer: 'hammer', rifle: 'rifle', scatter: 'scatter', lance: 'lance', beam: 'lance' };
 
 export const GUN_IDENTITY = Object.freeze({ magSizeMult: 1, reloadSpeed: 1, perfectReloadDamagePct: 0, extraPierce: 0, extraPellets: 0, beamRampMult: 1, heatCapacityMult: 1 });

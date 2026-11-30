@@ -47,6 +47,24 @@ export const BOSS_DEFS = {
         summons: ['husk', 'husk', 'swarmling', 'warden_spitter'], maxMinions: 4 },
       { id: 'summon3', kind: 'summon', token: 'boss', range: [0, 40], aim: 0.25, telegraph: 1.0, active: 0.1, recover: 0.4, cooldown: 0,
         summons: ['husk', 'mirror_acolyte', 'swarmling', 'swarmling'], maxMinions: 4 },
+      // ---- layered strikes (kind 'multi'): every part has its own decal, all shown at lock; parts resolve at tele+delay.
+      // Reading all decals at once gives a safe line; greedy "run straight away from the nearest decal" does not.
+      // cascade: slam on you + a lane along your movement (your escape line) 0.3 s later
+      { id: 'cascade', kind: 'multi', token: 'boss', range: [0, 9], aim: 0.3, telegraph: 0.8, active: 0.12, recover: 0.6, cooldown: 0,
+        damage: 15, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.45,
+        parts: [{ anchor: 'target', shape: { type: 'circle', r: 3.0 } }, { anchor: 'ahead', delay: 0.3, shape: { type: 'line', len: 9, width: 2.6, offset: -1 } }] },
+      // sweep2: 200° sweep, then a longer 110° sweep 0.45 s later that covers where you run to
+      { id: 'sweep2', kind: 'multi', token: 'boss', range: [0, 7], aim: 0.3, telegraph: 0.9, active: 0.15, recover: 0.6, cooldown: 0,
+        damage: 13, element: 'physical', poiseDamage: 25, knockback: 9, hitstop: 0.08, shake: 0.3,
+        parts: [{ anchor: 'self', shape: { type: 'sector', r: 5.6, angle: 200 * D, offset: -0.4 } }, { anchor: 'self', delay: 0.45, shape: { type: 'sector', r: 9, angle: 110 * D, offset: -0.4 } }] },
+      // hammer_cross: slam on you + 4 lanes radiating along/through the boss axis 0.35 s later (escape diagonally)
+      { id: 'hammer_cross', kind: 'multi', token: 'boss', range: [0, 10], aim: 0.3, telegraph: 0.85, active: 0.12, recover: 0.6, cooldown: 0,
+        damage: 14, element: 'ember', poiseDamage: 25, knockback: 8, hitstop: 0.07, shake: 0.45, status: { id: 'burn', stacks: 1, duration: 3 },
+        parts: [{ anchor: 'target', shape: { type: 'circle', r: 2.6 } },
+          ...[0, 90, 180, 270].map((rot) => ({ anchor: 'target', delay: 0.35, rot: rot * D, shape: { type: 'line', len: 7, width: 1.8, offset: 0 } }))] },
+      // heal punish: fast tracked slam when the target starts a flask near the boss
+      { id: 'punish', kind: 'melee', token: 'boss', comboOnly: true, track: true, reach: [2.2, 8], range: [0, 10], aim: 0.1, telegraph: 0.7, active: 0.12, recover: 0.6, cooldown: 0,
+        shape: { type: 'circle', r: 3.0 }, damage: 16, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.4 },
       // P3 combo chain (each link has its own ≥0.7 s telegraph); slams track the target
       { id: 'combo_slam1', kind: 'melee', token: 'boss', track: true, reach: [2.2, 7.5], range: [0, 8], aim: 0.25, telegraph: 0.75, active: 0.15, recover: 0.15, cooldown: 0,
         shape: { type: 'circle', r: 3.0 }, damage: 14, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.45, combo: 'combo_slam2' },
@@ -57,9 +75,9 @@ export const BOSS_DEFS = {
     ],
     // Learnable cycles. Melee entries walk into range for up to 1.6 s, else swap for a wave.
     patterns: [
-      ['slam', 'sweep', 'wave', 'slam_delay', 'sweep', 'vents', 'wave'],
-      ['slam_c', 'vents', 'sweep', 'summon', 'slam_vents', 'wave', 'slam_delay', 'sweep', 'slam_vents'],
-      ['combo_slam1', 'wave5', 'slam_vents', 'summon3', 'sweep', 'slam_delay', 'combo_slam1', 'slam_vents', 'wave5'],
+      ['cascade', 'sweep2', 'wave', 'slam_delay', 'sweep', 'cascade', 'vents'],
+      ['slam_c', 'hammer_cross', 'sweep2', 'summon', 'slam_vents', 'cascade', 'wave', 'slam_delay', 'hammer_cross'],
+      ['combo_slam1', 'hammer_cross', 'wave5', 'sweep2', 'summon3', 'cascade', 'combo_slam1', 'slam_vents', 'wave5'],
     ],
     gaps: [0.35, 0.25, 0.15],
     ring: { every: 9, telegraph: 1.2, active: 0.35, width: 3.2, damage: 10, element: 'ember', poiseDamage: 10, knockback: 7, hitstop: 0.05, status: { id: 'burn', stacks: 2, duration: 3 } },
@@ -80,8 +98,10 @@ export class AnvilSovereign extends Enemy {
     this.transitionT = 0; this.pendingPhases = [];
     if (!sys.tokens.caps.boss) sys.tokens.caps.boss = { ...TOKEN_CAPS.boss };
     sys.emit('boss:spawn', { boss: this, name: def.name });
+    this._offHeal = sys.events.on('heal:start', (p) => { if (p.entity === sys.target()) this.punishHeal(); });
   }
   /** For UI: HP/phase/stagger bar. */
+  onRemoved() { this._offHeal?.(); super.onRemoved(); }
   ui() { return { name: this.def.name, hp: this.hp, maxHp: this.maxHp, phase: this.phase, stagger: 1 - Math.max(0, this.poise) / this.maxPoise, staggered: this.state === 'stagger', enraged: this.enraged, transitioning: this.state === 'phase' }; }
 
   think(dt) {
@@ -105,6 +125,15 @@ export class AnvilSovereign extends Enemy {
     this.setState('phase'); this.invulnerable = true; this.poise = this.maxPoise;
     this.sys.emit('camera:shake', { strength: 0.6, duration: 0.6 });
     this.sys.emit('ui:toast', { text: this.phase >= 3 ? 'The Anvil Sovereign is enraged!' : 'The forge awakens…' });
+  }
+  /** Flask use within reach is punished with a fast (still ≥0.7 s telegraphed) tracked slam. */
+  punishHeal() {
+    if (!this.alive || this.state === 'phase' || this.state === 'stagger' || this.state === 'spawn') return;
+    const t = this.sys.target(); if (!t || Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z) > 9) return;
+    if (this.atk && this.atk.phase !== 'aim' && this.atk.phase !== 'recover') return;
+    const a = this.def.attacks.find((x) => x.id === 'punish'); if (!a) return;
+    if (this.atk) this.cancelAttack(); this.sys.tokens.release('boss', this); this.sys.tokens.request('boss', this, true); this.gapT = 0; this.startAttack(a);
+    this.sys.emit('boss:punish', { boss: this });
   }
   speedMult() { return this.enraged ? 1.25 : 1; }
 
@@ -160,6 +189,7 @@ export class AnvilSovereign extends Enemy {
       return;
     }
     const t = this.sys.target();
+    if (a.kind === 'multi') { this.lockMulti(a, A, t, tele); return; }
     if (t && (a.snap || a.track)) this.facing = Math.atan2(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
     if (a.track && t) { // circle on the target's current spot (clamped to the hammer's reach)
       let dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
@@ -178,9 +208,31 @@ export class AnvilSovereign extends Enemy {
     super.lockAttack(a, A); A.tele = tele;
   }
   activateAttack(a, A) {
-    if (a.kind === 'vents' || a.kind === 'summon') { A.teleIds.length = 0; return; }
+    if (a.kind === 'vents' || a.kind === 'summon' || a.kind === 'multi') { A.teleIds.length = 0; if (a.kind === 'multi' && a.shake) this.sys.emit('camera:shake', { strength: a.shake, duration: 0.35 }); return; }
     super.activateAttack(a, A);
     if (a.shake) this.sys.emit('camera:shake', { strength: a.shake, duration: 0.35 });
+  }
+  /**
+   * Layered strike: parts anchored to 'target' (your position), 'self' (boss, facing you) or 'ahead' (your position, facing
+   * your movement — or away from the boss when still). Optional `rot` (rad) and `side` (m, lateral shift). Each part is a
+   * scheduled hazard with its own decal (duration = tele + delay ≥ 0.7 s), so it resolves even if the boss is staggered.
+   */
+  lockMulti(a, A, t, tele) {
+    const tx = t ? t.pos.x : this.pos.x + Math.sin(this.facing) * 4, tz = t ? t.pos.z : this.pos.z + Math.cos(this.facing) * 4;
+    const toT = Math.atan2(tx - this.pos.x, tz - this.pos.z); this.facing = toT;
+    const sp = t?.vel ? Math.hypot(t.vel.x, t.vel.z) : 0; const moveF = sp > 1 ? Math.atan2(t.vel.x, t.vel.z) : toT;
+    const col = this.sys.col; const skip = a.gapPart ? Math.floor(this.sys.rng.next() * a.parts.length) : -1;
+    for (let pi = 0; pi < a.parts.length; pi++) {
+      const pt = a.parts[pi]; if (pi === skip) continue;
+      const sh = pt.shape; let ox, oz, f;
+      if (pt.anchor === 'self') { f = toT + (pt.rot || 0); ox = this.pos.x + Math.sin(f) * (sh.offset || 0); oz = this.pos.z + Math.cos(f) * (sh.offset || 0); }
+      else if (pt.anchor === 'ahead') { f = moveF + (pt.rot || 0); ox = tx + Math.sin(f) * (sh.offset || 0); oz = tz + Math.cos(f) * (sh.offset || 0); }
+      else { f = toT + (pt.rot || 0); ox = tx; oz = tz; }
+      if (pt.side) { ox += Math.cos(f) * pt.side; oz -= Math.sin(f) * pt.side; }
+      if (col && sh.type === 'circle' && col.overlaps(ox, oz, 0.3)) continue;
+      const shape = makeShape(sh.type, ox, oz, { r: sh.r, inner: sh.inner, angle: sh.angle, facing: f, len: sh.len, width: sh.width });
+      this.sys.hazard(this, shape, tele + (pt.delay || 0), a.active, this.makeHit({ ...a, ...(pt.hit || {}) }), a.id, pt.color ?? COLORS.telegraph, { pull: !!pt.pull });
+    }
   }
   /** P3 arena ring: annulus hazard hugging the arena edge — pushes the fight inward. */
   tickRing(dt) {
@@ -194,6 +246,7 @@ export class AnvilSovereign extends Enemy {
     super.die(hit, cause);
     for (const m of this.minions) if (m.alive) m.die(null, 'master'); // the forge goes cold
     this.sys.hazards.length = 0;
+    this._offHeal?.();
     this.sys.emit('boss:defeated', { boss: this });
   }
 }

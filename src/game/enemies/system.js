@@ -34,7 +34,7 @@ export class EnemySystem {
     this.flow = this.col ? new FlowField(this.col) : null;
     this.rng = opts.rng || (world.rng?.fork ? world.rng.fork('enemies') : new RNG(opts.seed ?? 1337));
     this.tokens = new AttackTokens(); this.depth = opts.depth ?? 0; this.intensity = opts.intensity ?? 0;
-    this.list = []; this.hazards = []; this.hitboxes = []; this.projectiles = []; this.telegraphs = []; this.pending = []; this.directors = [];
+    this.list = []; this.hazards = []; this.hitboxes = []; this.recentHitboxes = []; this.projectiles = []; this.telegraphs = []; this.pending = []; this.directors = [];
     this.time = 0; this.aiEnabled = true; this._id = 0; this._tele = 0; this._ticked = new Set(); this.driven = false; this._stamp = null;
     this.flankT = 0; this.headless = !world.scene || typeof document === 'undefined';
     this.useWorldProjectiles = opts.useWorldProjectiles ?? false;
@@ -124,12 +124,12 @@ export class EnemySystem {
     this._pending(dt); this._hazards(dt); this._flank(dt);
   }
   /** Environmental / boss-scheduled hazard: persistent telegraph now, hitbox after `delay` (not cancelled by stagger). */
-  hazard(owner, shape, delay, active, hit, attackId, color = COLORS.hazard) {
+  hazard(owner, shape, delay, active, hit, attackId, color = COLORS.hazard, opts = {}) {
     const id = this.telegraph(owner, shape, delay, attackId, color); const tg = this.telegraphs[this.telegraphs.length - 1]; if (tg && tg.id === id) tg.persist = true;
-    const h = { owner, shape: cloneShape(shape), delay, active, hit, attackId, t: 0 }; this.hazards.push(h); return h;
+    const h = { owner, shape: cloneShape(shape), delay, active, hit, attackId, t: 0, opts, activeAt: this.time + delay }; this.hazards.push(h); return h;
   }
   _hazards(dt) {
-    for (let i = this.hazards.length - 1; i >= 0; i--) { const h = this.hazards[i]; h.t += dt; if (h.t >= h.delay) { this.hazards.splice(i, 1); this.addHitbox(h.owner, h.shape, h.hit, h.active, h.attackId, { persist: true }); this.emit('hazard:erupt', { shape: h.shape, attackId: h.attackId }); } }
+    for (let i = this.hazards.length - 1; i >= 0; i--) { const h = this.hazards[i]; h.t += dt; if (h.t >= h.delay) { this.hazards.splice(i, 1); this.addHitbox(h.owner, h.shape, h.hit, h.active, h.attackId, { persist: true, pull: !!h.opts?.pull }); this.emit('hazard:erupt', { shape: h.shape, attackId: h.attackId }); } }
   }
   _post(dt) {
     this._separate(); this._hitboxes(dt); this._projectiles(dt); this._telegraphTimers(dt);
@@ -182,9 +182,9 @@ export class EnemySystem {
   // ------------------------------------------------------------------ telegraphs & hitboxes
   telegraph(owner, shape, duration, attackId, color = COLORS.telegraph) {
     const id = ++this._tele; const sh = cloneShape(shape);
-    this.telegraphs.push({ id, owner, shape: sh, duration, t: 0, color, attackId });
+    this.telegraphs.push({ id, owner, shape: sh, duration, t: 0, color, attackId, start: this.time, activeAt: this.time + duration });
     this.stats.telegraphs++;
-    this.emit('telegraph', { id, entity: owner, shape: sh, duration, color, attackId, weight: owner?.def?.weight ?? 'boss' });
+    this.emit('telegraph', { id, entity: owner, shape: sh, duration, color, attackId, weight: owner?.def?.weight ?? 'boss', activeAt: this.time + duration });
     return id;
   }
   cancelTelegraph(id) { const i = this.telegraphs.findIndex((t) => t.id === id); if (i >= 0) { const tg = this.telegraphs[i]; this.telegraphs.splice(i, 1); this.emit('telegraph:cancel', { id, entity: tg.owner }); } }
@@ -196,7 +196,10 @@ export class EnemySystem {
   addHitbox(owner, shape, hit, duration, attackId, opts = {}) {
     // static (world-locked) shapes: live for ≤ 0.1 s after the decal ends — no invisible lingering danger
     if (!opts.follow && !opts.wave) duration = Math.min(duration, STATIC_HIT_WINDOW);
-    const hb = { owner, shape: cloneShape(shape), hit, duration, t: 0, attackId, hitSet: new Set(), follow: !!opts.follow, wave: opts.wave || null, persist: !!opts.persist, live: true };
+    // start/end (sim time) + locked shape are exposed for A's near-miss/perfect-dodge probe (G2-D); `recentHitboxes` keeps
+    // the last 32 activations after they expire so a probe can look ±8 frames around activation.
+    const hb = { owner, shape: cloneShape(shape), lockedShape: cloneShape(shape), hit, duration, t: 0, start: this.time, end: this.time + duration, activeAt: this.time, attackId, hitSet: new Set(), follow: !!opts.follow, wave: opts.wave || null, persist: !!opts.persist, live: true, pull: !!opts.pull };
+    this.recentHitboxes.push(hb); if (this.recentHitboxes.length > 32) this.recentHitboxes.shift();
     if (hb.wave) { hb.shape.r = hb.wave.inner; hb.shape.inner = hb.wave.inner; }
     this.hitboxes.push(hb); this.emit('attack:active', { entity: owner, attackId, hitbox: hb });
     this._testHitbox(hb); return hb;
@@ -219,7 +222,8 @@ export class EnemySystem {
       hb.hitSet.add(t); // an evaded hitbox is consumed (a dodge through it stays a dodge)
       if (t.invulnerable) { this.evade(t, hb.hit, hb); continue; }
       let dx, dz; const s = hb.shape;
-      if (s.type === 'line' && !hb.follow) { dx = Math.sin(s.facing); dz = Math.cos(s.facing); } else { dx = t.pos.x - s.x; dz = t.pos.z - s.z; const l = Math.hypot(dx, dz); if (l > 1e-4) { dx /= l; dz /= l; } else { dx = Math.sin(hb.owner?.facing || 0); dz = Math.cos(hb.owner?.facing || 0); } }
+      if (hb.pull && hb.owner) { dx = hb.owner.pos.x - t.pos.x; dz = hb.owner.pos.z - t.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; } // grasp: drags toward owner
+      else if (s.type === 'line' && !hb.follow) { dx = Math.sin(s.facing); dz = Math.cos(s.facing); } else { dx = t.pos.x - s.x; dz = t.pos.z - s.z; const l = Math.hypot(dx, dz); if (l > 1e-4) { dx /= l; dz /= l; } else { dx = Math.sin(hb.owner?.facing || 0); dz = Math.cos(hb.owner?.facing || 0); } }
       hb.hit.dir.x = dx; hb.hit.dir.z = dz;
       this.applyHit(t, { ...hb.hit, dir: { x: dx, z: dz } });
     }

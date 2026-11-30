@@ -53,12 +53,12 @@ describe('Ember Rifle', () => {
   it('perfect reload in the window empowers the next magazine (+25% damage)', () => {
     const base = setup(); const d0 = dummy(base.world, 0, 5); base.input.press('attack'); base.step(20); const plain = 99999 - d0.hp;
     const s = setup(); const d = dummy(s.world, 0, 5); s.player.gunStates.rifle = { mag: 3, heat: 0 }; s.input.press('reload'); s.step(1);
-    s.step(R.ammo.perfect[0]); s.input.press('attack'); s.step(1);
+    s.step(R.ammo.perfect[0]); s.input.press('reload'); s.step(1);
     expect(s.count('reload:perfect')).toBe(1); expect(s.player.state).toBe('move'); expect(s.player.gunStates.rifle.empowered).toBeTruthy();
     s.input.press('attack'); s.step(20); expect(99999 - d.hp).toBe(Math.round(plain * 1.25));
   });
   it('early press jams (longer reload); reload is dash-cancellable', () => {
-    const s = setup(); s.player.gunStates.rifle = { mag: 2, heat: 0 }; s.input.press('reload'); s.step(3); s.input.press('attack'); s.step(1);
+    const s = setup(); s.player.gunStates.rifle = { mag: 2, heat: 0 }; s.input.press('reload'); s.step(12); s.input.press('reload'); s.step(1);
     expect(s.count('reload:jam')).toBe(1); expect(s.player.reload.frames).toBe(R.ammo.reloadFrames + R.ammo.jamFrames);
     s.input.press('dash'); s.step(1); expect(s.player.state).toBe('dash'); expect(s.count('reload:cancel')).toBe(1); expect(s.player.gunStates.rifle.mag).toBe(2);
   });
@@ -151,7 +151,7 @@ describe('meta gun stats + gun procs (src/meta README)', () => {
     s.player.gunStates.rifle.mag = 1; s.input.press('reload'); s.step(1);
     expect(s.player.reload.frames).toBe(25); expect(s.player.reload.perfect).toEqual([12, 16]);
     s.step(12); s.input.press('reload'); s.step(1);
-    expect(s.player.gunStates.rifle.empowered.damagePct).toBe(45); expect(s.player.gunStates.rifle.mag).toBe(27);
+    expect(s.player.gunStates.rifle.empowered?.damagePct).toBe(45); expect(s.player.gunStates.rifle.mag).toBe(27);
   });
   it('reload is driven by the `reload` action, not interact', () => {
     const s = setup(); s.player.gunStates.rifle = { mag: 3, heat: 0 }; s.input.press('interact'); s.step(2); expect(s.player.state).toBe('move');
@@ -186,5 +186,50 @@ describe('meta gun stats + gun procs (src/meta README)', () => {
     expect(s.count('proc', (p) => p.id === 'vent_nova')).toBe(1); expect(d.statuses.get('corrode')).toBeTruthy();
     s.input.virtual.held.delete('attack'); s.step(200);
     s.input.press('attack'); s.step(20); s.input.press('reload'); s.step(30); expect(s.player.state).toBe('reload'); expect(s.count('proc', (p) => p.id === 'vent_nova')).toBe(2);
+  });
+});
+
+describe('G2-A: active reload on the natural path (critic sequences)', () => {
+  for (const gunId of ['rifle', 'scatter']) {
+    const W = GUNS[gunId];
+    const run = (setupFn, act, n = 140) => {
+      const s = setup({ loadout: [gunId, 'glaive'] }); s.player.hud(); setupFn(s); const evs = [];
+      s.events.on('*', (t) => { if (t.startsWith('reload:')) evs.push(t.slice(7)); });
+      for (let f = 0; f < n; f++) { act(s, f); s.step(1); } return { s, evs: evs.join(',') };
+    };
+    it(`${gunId}: R_on_empty never jams`, () => {
+      const r = run((s) => { s.player.gunStates[gunId].mag = 0; }, (s, f) => { if (f === 2) s.input.press('reload'); });
+      expect(r.evs).toBe('start,end'); expect(r.s.player.gunStates[gunId].mag).toBe(W.ammo.size);
+    });
+    it(`${gunId}: R_on_empty_then_perfect succeeds`, () => {
+      const r = run((s) => { s.player.gunStates[gunId].mag = 0; }, (s, f) => { const R2 = s.player.reload; if (f === 2) s.input.press('reload'); if (R2 && R2.f === R2.perfect[0] + 2) s.input.press('reload'); });
+      expect(r.evs).toBe('start,perfect,end'); expect(r.s.player.gunStates[gunId].empowered).toBeTruthy();
+    });
+    it(`${gunId}: mashFire_until_empty never jams and keeps firing after the reload`, () => {
+      const r = run((s) => { s.player.gunStates[gunId].mag = 2; }, (s, f) => { s.input.virtual.held.add('attack'); if (f % 6 === 0) s.input.press('attack'); }, 160);
+      expect(r.evs.includes('jam')).toBe(false); expect(r.evs.startsWith('start')).toBe(true); expect(r.s.player.gunStates[gunId].mag).toBeLessThan(W.ammo.size);
+    });
+    it(`${gunId}: R pressed after the grace but before the window still jams`, () => {
+      const r = run((s) => { s.player.gunStates[gunId].mag = 3; }, (s, f) => { if (f === 0) s.input.press('reload'); if (f === 12) s.input.press('reload'); });
+      expect(r.evs).toBe('start,jam,end');
+    });
+  }
+});
+
+describe('G2-D: near-miss perfect dodge', () => {
+  it('dashing out of a shape up to 7 frames before it activates counts as perfect and grants the base reward', () => {
+    const s = setup({ loadout: ['glaive'] }); const foe = dummy(s.world, 0, 4);
+    s.input.virtual.move = [1, 0]; s.player.dashCharges = 1; s.input.press('dash'); s.step(4); // i-frames on, inside the area
+    const x0 = s.player.pos.x; s.step(4); // keep dashing out
+    s.world.hitboxes.push(new Hitbox({ owner: foe, team: 'enemy', follow: false, x: x0, z: 0, shape: { type: 'circle', r: 1.0 }, hit: { damage: 10 }, start: s.world.time, end: s.world.time + 0.1 }));
+    s.step(2);
+    expect(Math.abs(s.player.pos.x - x0)).toBeGreaterThan(1.4); // no longer inside when it went live
+    expect(s.count('player:perfectDash')).toBe(1); expect(s.player.empower.damagePct).toBe(50); expect(s.player.dashCharges).toBeGreaterThanOrEqual(1);
+  });
+  it('a hitbox that activates long after the dash is not a perfect dodge', () => {
+    const s = setup({ loadout: ['glaive'] }); const foe = dummy(s.world, 0, 4);
+    s.input.virtual.move = [1, 0]; s.input.press('dash'); s.step(4); const x0 = s.player.pos.x; s.step(30);
+    s.world.hitboxes.push(new Hitbox({ owner: foe, team: 'enemy', follow: false, x: x0, z: 0, shape: { type: 'circle', r: 1.0 }, hit: { damage: 10 }, start: s.world.time, end: s.world.time + 0.1 }));
+    s.step(3); expect(s.count('player:perfectDash')).toBe(0);
   });
 });

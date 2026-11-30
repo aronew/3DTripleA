@@ -79,7 +79,9 @@ export class CameraRig {
     const ad = t.aimDir, v = t.moveVel || t.vel;
     let lx = 0, lz = 0;
     const explicitAim = ad && (t.aimSource === 'mouse' || t.aimSource === 'stick' || t.aimSource === 'virtual');
-    if (explicitAim) { lx += ad.x * 0.6; lz += ad.z * 0.6; }
+    // G2-M: ~2 m toward aim for melee (so telegraphs ahead of the hunter are on screen); guns add their own lead below
+    if (explicitAim) { lx += ad.x * 1.25; lz += ad.z * 1.25; }
+    else if (t.facing !== undefined) { lx += Math.sin(t.facing) * 0.5; lz += Math.cos(t.facing) * 0.5; }
     if (v) { const sp = Math.hypot(v.x, v.z); if (sp > 0.1) { const k = Math.min(1, sp / 7) * 0.7; lx += (v.x / sp) * k; lz += (v.z / sp) * k; } }
     g.x += lx * this.lookAhead; g.z += lz * this.lookAhead;
     // guns: lead the frame 3–4 m toward the aim so targets at range stay on screen (z weighted less: screen is wider than tall)
@@ -90,11 +92,13 @@ export class CameraRig {
     if (ft && ft.alive !== false) {
       // V1-07: frame wide. Tall bosses project "up" the screen (−Z) by ~height/tan(pitch), so frame their upper body too;
       // shift part-way toward the boss and pull back generously so the arena around both stays readable.
-      const hz = (ft.height || 2) * 0.5 / Math.tan(this.pitch);
+      const hz = (ft.height || 2) * 0.25 / Math.tan(this.pitch);
       const dx = ft.pos.x - t.pos.x, dz = ft.pos.z - hz - t.pos.z, sep = Math.hypot(dx, dz);
-      const w = Math.min(0.42, sep / 40 + 0.15);
-      g.x = g.x + dx * w; g.z = g.z + dz * w;
-      dist = this.distance * 1.15 + Math.max(0, sep - 3) * 0.9; dist = Math.min(dist, this.distance * 1.9);
+      // the warden has priority: shift at most ~3.2 m toward the boss (keeps the player inside NDC ±0.75)
+      const w = Math.min(0.3, sep / 40 + 0.1), sh = Math.min(4.0, sep * w) / Math.max(sep, 1e-3);
+      g.x = t.pos.x + (g.x - t.pos.x) * 0.3 + dx * sh; g.z = t.pos.z + (g.z - t.pos.z) * 0.3 + dz * sh;
+      // G2-I: pull back at most 1.25× base so the warden stays readable; height-aware focus shift keeps the boss framed
+      dist = this.distance * 1.05 + Math.max(0, sep - 4) * 0.35; dist = Math.min(dist, this.distance * 1.25);
     }
     if (this.bounds) { const b = this.bounds; g.x = Math.max(b.minX, Math.min(b.maxX, g.x)); g.z = Math.max(b.minZ, Math.min(b.maxZ, g.z)); }
     this._goalDist = dist;
