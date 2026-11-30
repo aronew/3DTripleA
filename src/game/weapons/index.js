@@ -1,6 +1,7 @@
 // Weapons public API.
 export { WEAPONS, SIDEARM, DEFAULT_LOADOUT, attackFrames, firstLight } from './defs.js';
 export { createWeaponModel, disposeObject } from './models.js';
+export { GUNS, GUN_BASH } from './guns.js';
 import { WEAPONS } from './defs.js';
 /** Look up any attack def by id across all weapons (lights, heavy variants, specials). */
 export function findAttack(id) {

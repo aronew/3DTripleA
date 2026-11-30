@@ -13,16 +13,16 @@ Environment cohesion · Materials · Lighting · VFX · UI hierarchy · Audio ·
 |---|---|---|---|---|---|---|---|
 | L-01 | S3 | World | Dashed critical-path guide line reads as yellow road markings, breaks the ancient-ruin tone | dungeon varn seed7 r1 | G | open | captures/tmp/g_after/g_dun_varn_r1.png |
 | G1-01 | S2 | Input | Hammer discards dash/attack pressed during windup (buffer 150 ms < earliest cancel f20) | lab, hammer, attack then dash k=1..10 | A | open | captures/tmp/critic_g/resp.json |
-| G1-02 | S2 | Enemies | Fodder stunlocked by any hit (flinch on dmg>0); masher bot clears 13-pack losing 40 HP; husks/swarmlings deal 0 dmg | critic_g_crowd.mjs CROWD_MODE=fight | C | open | critic_g/dun_fight_mash.json |
-| G1-03 | S2 | Boss | Anvil Sovereign trivial: dodge bot takes 0 boss dmg in P1–P2; static shapes, long gaps, no tracking/feints | critic_g_dun_fight.mjs ROOMS=8 BOT=dodge | C | open | critic_g/dun_fight_boss.json |
-| G1-04 | S3 | Combat | `evade` never fires vs enemy hitboxes (invulnerable targets skipped) → perfect_dash proc dead | dodge.json | C (+A) | open | critic_g/dodge.json |
-| G1-05 | S3 | Enemies | Brute pound wave unavoidable by dashing through | dodge.json brutePound | C | open | critic_g/dodge.json |
-| G1-06 | S3 | Readability | Brute charge lane disappears when charge starts | sheet_brutecharge.png | C/E | open | critic_g/sheet_brutecharge.png |
-| G1-07 | S3 | Encounters | Depth-1 elite room = swarmling spam (depth0 vs minDepth off-by-one; no elites) | dungeon kharon seed3 room 6 | C/G | open | critic_g/dun_layout.json |
+| G1-02 | S2 | Enemies | Fodder stunlocked by any hit (flinch on dmg>0); masher bot clears 13-pack losing 40 HP; husks/swarmlings deal 0 dmg | critic_g_crowd.mjs CROWD_MODE=fight | C | fixed-pending-review (C) | critic_g/dun_fight_mash.json |; after: captures/tmp/c_r2/
+| G1-03 | S2 | Boss | Anvil Sovereign trivial: dodge bot takes 0 boss dmg in P1–P2; static shapes, long gaps, no tracking/feints | critic_g_dun_fight.mjs ROOMS=8 BOT=dodge | C | fixed-pending-review (C) | critic_g/dun_fight_boss.json |; after: captures/tmp/c_r2/
+| G1-04 | S3 | Combat | `evade` never fires vs enemy hitboxes (invulnerable targets skipped) → perfect_dash proc dead | dodge.json | C (+A) | fixed-pending-review (C) | critic_g/dodge.json |; after: captures/tmp/c_r2/
+| G1-05 | S3 | Enemies | Brute pound wave unavoidable by dashing through | dodge.json brutePound | C | fixed-pending-review (C) | critic_g/dodge.json |; after: captures/tmp/c_r2/
+| G1-06 | S3 | Readability | Brute charge lane disappears when charge starts | sheet_brutecharge.png | C/E | fixed-pending-review (C) | critic_g/sheet_brutecharge.png |; after: captures/tmp/c_r2/
+| G1-07 | S3 | Encounters | Depth-1 elite room = swarmling spam (depth0 vs minDepth off-by-one; no elites) | dungeon kharon seed3 room 6 | C/G | fixed-pending-review (C) | critic_g/dun_layout.json |; after: captures/tmp/c_r2/
 | G1-08 | S3 | Animation | Weapon meshes don't sweep through hitboxes (glaive L1, hammer) | sheet_glaive_l1_zoom.png | B/A | open | critic_g/sheet_glaive_l1_zoom.png |
 | G1-09 | S3 | Combat | Hammer L1 hits at 5.0 m vs ~3.7 m visual reach | attacks.json reach | A | open | critic_g/attacks.json |
 | G1-10 | S3 | FX | Hit flash white-out 5+ frames hides next telegraph (dup of V1-10) | seq_glaive_0009.png | E | fixed-pending-review (E) | critic_g/seq_glaive_0009.png |; after: e_v104_zoom.png
-| G1-11 | S4 | Determinism | Encounter compositions depend on prior play (director RNG forks shared rng) | seed 3 room 2 | C/G | open | report |
+| G1-11 | S4 | Determinism | Encounter compositions depend on prior play (director RNG forks shared rng) | seed 3 room 2 | C/G | fixed-pending-review (C) | report |; after: captures/tmp/c_r2/
 | G1-12 | S4 | Feel | Light attacks give 0 camera trauma | cam.json | A | open | critic_g/cam.json |
 | G1-13 | S4 | Input | Dash into wall consumes charge, 0 m | resp.json dashWall | A | open | critic_g/resp.json |
 | G1-14 | S4 | Camera | Dungeon camera unbounded (void below south walls); manual-mode cam advances once per step | sheet_occl.png | G | fixed-pending-review (G) | critic_g/sheet_occl.png |; g_after/
@@ -39,7 +39,7 @@ Environment cohesion · Materials · Lighting · VFX · UI hierarchy · Audio ·
 | V1-08 | S3 | Lighting | Lava & Ilyth tide pools clip to white; water reads as smoke | boss room; ilyth r1 | D | fixed-pending-review (D) | critic_v_boss_39.png, critic_v_dun_ilyth_r1.png |; after: captures/tmp/d_dun_ilyth_r1_after.png
 | V1-09 | S3 | FX | Damage numbers stack/overlap ("1010") | boss/lab | E | fixed-pending-review (E) | critic_v_boss_39.png |; after: e_v109_before_after.png
 | V1-10 | S3 | FX | White impact flash cards hide target for ≥1 frame | crowd | E | fixed-pending-review (E) | critic_v_crowd_05.png |; after: e_v104_zoom.png
-| V1-11 | S3 | Content | Ilyth/Varn fall back to Anvil Sovereign boss & lack own enemies | dungeon ilyth/varn | C + B + G | open | dungeonScene._startBoss |
+| V1-11 | S3 | Content | Ilyth/Varn fall back to Anvil Sovereign boss & lack own enemies | dungeon ilyth/varn | C + B + G | partial (C: Ilyth/Varn rosters + boss stubs on Sovereign framework; models placeholder) | dungeonScene._startBoss |
 | V1-12 | S4 | FX | Spawn sparkle column lingers ~48 frames | lab start | E | fixed-pending-review (E) | critic_v_motion_sheet1.jpg |; after: fx test
 | V1-13 | S4 | UI | Hub stage title low contrast over reactor glow | hub | H | open | critic_v_hub.png |
 | V1-14 | S4 | UI | Inventory lacks item art/rarity colour; wrong header in lab | lab, I | H | open | critic_v_inventory.png |

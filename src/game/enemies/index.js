@@ -8,6 +8,7 @@
 import { getEnemySystem, EnemySystem } from './system.js';
 import { ENEMY_DEFS, PROJECTILE_DEFS, TELEGRAPH_MIN, COLORS, registerEnemyDef, defsFor, scaling } from './defs.js';
 import { BOSS_DEFS, AnvilSovereign } from './boss.js';
+import './planets.js'; // planets 2–3 roster + boss stubs
 import { EncounterDirector, DIRECTOR_DEFAULTS } from './director.js';
 import { AttackTokens, TOKEN_CAPS } from './tokens.js';
 import { loadModelFactories } from './rig.js';

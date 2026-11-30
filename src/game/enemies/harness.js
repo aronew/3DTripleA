@@ -7,6 +7,7 @@ import { GameWorld } from '../world.js';
 import { createEntity } from '../combat/entity.js';
 import { getEnemySystem } from './system.js';
 import './boss.js';
+import './planets.js';
 
 export const DT = 1 / 60;
 /** '#' solid, '.' floor, 'P' player start. 1 char = 1 cell. */

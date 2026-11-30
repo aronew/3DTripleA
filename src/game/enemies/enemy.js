@@ -238,7 +238,7 @@ export class Enemy {
         A.startX = this.pos.x; A.startZ = this.pos.z; A.endX = tx; A.endZ = tz;
         A.shapes.push(makeShape('circle', tx, tz, { r: s.r }));
       } else {
-        const sh = makeShape('circle', tx, tz, { r: s.r });
+        const sh = s.type === 'ring' ? makeShape('ring', tx, tz, { r: s.r, inner: s.inner }) : makeShape('circle', tx, tz, { r: s.r });
         this.sys.hazard(this, sh, dur, a.active, this.makeHit(a), a.id, COLORS.telegraph); // lobbed: committed once thrown
         this.sys.emit('enemy:lob', { entity: this, x: tx, z: tz, time: dur });
         return;

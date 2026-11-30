@@ -19,7 +19,7 @@ export const ENEMY_DEFS = {
   husk: {
     type: 'husk', tier: 'fodder', name: 'Ash Husk', planet: [1], role: 'melee', weight: 'small', cost: 1, minDepth: 0, maxPerWave: 8,
     hp: 85, armor: 0, resist: { physical: 0, ember: 0.15, arc: 0, void: 0 }, poise: 18, mass: 1, radius: 0.45, height: 1.7,
-    speed: 4.5, accel: 24, turnRate: 9, aggroRange: 16, flinch: true, flinchTime: 0.3, flinchImmune: 1.0, staggerTime: 1.1,
+    speed: 4.5, accel: 24, turnRate: 9, aggroRange: 16, flinch: true, flinchTime: 0.3, flinchImmune: 1.6, staggerTime: 1.1,
     ringRange: 3.4, color: 0x7a5a48,
     attacks: [
       // gap-closer: leaps onto the target's position at lock time (punishes gunners who stand still)
@@ -34,7 +34,7 @@ export const ENEMY_DEFS = {
   warden_spitter: {
     type: 'warden_spitter', tier: 'standard', name: 'Warden Spitter', planet: [1], role: 'ranged', weight: 'small', cost: 2, minDepth: 0, maxPerWave: 4,
     hp: 60, armor: 0, resist: { physical: 0, ember: 0.5, arc: 0, void: 0 }, poise: 14, mass: 0.9, radius: 0.42, height: 1.6,
-    speed: 3.6, accel: 20, turnRate: 7, aggroRange: 18, flinch: true, flinchTime: 0.3, flinchImmune: 1.0, staggerTime: 1.0,
+    speed: 3.6, accel: 20, turnRate: 7, aggroRange: 18, flinch: true, flinchTime: 0.3, flinchImmune: 1.6, staggerTime: 1.0,
     keepRange: [6.5, 10.5], fleeRange: 4.8, color: 0x5a4a3a,
     attacks: [
       { id: 'orb', kind: 'projectile', token: 'ranged', range: [3.5, 13], aim: 0.25, telegraph: 0.5, commit: 0.2, active: 0.1, recover: 0.5, cooldown: 2.0, needsLOS: true,
@@ -62,7 +62,7 @@ export const ENEMY_DEFS = {
   swarmling: {
     type: 'swarmling', tier: 'fodder', name: 'Cinder Swarmling', planet: [1], role: 'swarm', weight: 'small', cost: 0.5, minDepth: 0, maxPerWave: 4,
     hp: 22, armor: 0, resist: { physical: 0, ember: 0.5, arc: 0, void: 0 }, poise: 4, mass: 0.4, radius: 0.32, height: 0.7,
-    speed: 6.2, accel: 30, turnRate: 12, aggroRange: 20, flinch: true, flinchTime: 0.2, flinchImmune: 0.8, staggerTime: 0.6,
+    speed: 6.2, accel: 30, turnRate: 12, aggroRange: 20, flinch: true, flinchTime: 0.2, flinchImmune: 1.4, staggerTime: 0.6,
     ringRange: 3.2, color: 0x6a2a1a,
     attacks: [
       { id: 'explode', kind: 'explode', token: 'explode', range: [0, 1.8], aim: 0.05, telegraph: 0.8, active: 0.08, recover: 0, cooldown: 0, superArmor: true,
@@ -87,7 +87,7 @@ export const ENEMY_DEFS = {
   mirror_acolyte: {
     type: 'mirror_acolyte', tier: 'standard', name: 'Mirror Acolyte', planet: [1], role: 'mirror', brain: 'mirror', weight: 'medium', cost: 3, minDepth: 0, maxPerWave: 2, elite: true,
     hp: 90, armor: 10, resist: { physical: 0, ember: 0.3, arc: 0, void: 0 }, poise: 40, mass: 1.4, radius: 0.5, height: 2.0,
-    speed: 3.0, accel: 16, turnRate: 4.0, aggroRange: 18, flinch: true, flinchTime: 0.35, flinchImmune: 1.2, staggerTime: 1.3,
+    speed: 3.0, accel: 16, turnRate: 4.0, aggroRange: 18, flinch: true, flinchTime: 0.35, flinchImmune: 1.6, staggerTime: 1.3,
     mirror: { arc: 110 * D, maxCharge: 6 }, keepRange: [4.5, 8], fleeRange: 2.5, color: 0x3a3440,
     attacks: [
       { id: 'mirror_burst', kind: 'projectile', token: 'ranged', range: [2, 12], aim: 0.3, telegraph: 0.65, active: 0.1, recover: 0.8, cooldown: 2.5, needsLOS: true, needsCharge: 2,

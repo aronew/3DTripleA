@@ -14,6 +14,7 @@ import { loadModelFactories, modelFactoriesSync, createRig } from './rig.js';
 import { installEnemyDebug } from './debug.js';
 
 const systems = new WeakMap();
+export const STATIC_HIT_WINDOW = 0.1;
 const _v = new THREE.Vector3();
 let bossFactory = null; // set by boss.js (avoids a circular import)
 export function registerBossFactory(f) { bossFactory = f; }
@@ -193,6 +194,8 @@ export class EnemySystem {
   _telegraphTimers(dt) { for (let i = this.telegraphs.length - 1; i >= 0; i--) { const tg = this.telegraphs[i]; tg.t += dt; if (tg.t >= tg.duration) this.telegraphs.splice(i, 1); } }
 
   addHitbox(owner, shape, hit, duration, attackId, opts = {}) {
+    // static (world-locked) shapes: live for ≤ 0.1 s after the decal ends — no invisible lingering danger
+    if (!opts.follow && !opts.wave) duration = Math.min(duration, STATIC_HIT_WINDOW);
     const hb = { owner, shape: cloneShape(shape), hit, duration, t: 0, attackId, hitSet: new Set(), follow: !!opts.follow, wave: opts.wave || null, persist: !!opts.persist, live: true };
     if (hb.wave) { hb.shape.r = hb.wave.inner; hb.shape.inner = hb.wave.inner; }
     this.hitboxes.push(hb); this.emit('attack:active', { entity: owner, attackId, hitbox: hb });
@@ -266,7 +269,8 @@ export class EnemySystem {
         const dx = t.pos.x - p.x, dz = t.pos.z - p.z; const rr = p.radius + (t.radius || 0.4) * HIT_PAD_FACTOR;
         if (dx * dx + dz * dz > rr * rr) continue;
         p.hitSet.add(t);
-        if (t.invulnerable) { this.evade(t, p.hit, p); continue; } // dodged orbs pass through const l = Math.hypot(p.vx, p.vz) || 1; this.applyHit(t, { ...p.hit, dir: { x: p.vx / l, z: p.vz / l } });
+        if (t.invulnerable) { this.evade(t, p.hit, p); continue; } // dodged orbs pass through
+        const l = Math.hypot(p.vx, p.vz) || 1; this.applyHit(t, { ...p.hit, dir: { x: p.vx / l, z: p.vz / l } });
         if (!p.def.pierce) { dead = true; break; }
       }
       if (dead) { p.alive = false; this.projectiles.splice(i, 1); this.emit('projectile:impact', { proj: p }); }

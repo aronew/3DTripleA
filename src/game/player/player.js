@@ -246,7 +246,7 @@ export class Player {
       if (g.overheated) { startReload(this, this.weapon, true); this._runCurrent(dt); return; }
       // held trigger keeps auto weapons firing; empty magazine auto-reloads
       if (this.input.held('attack') && firstLight(this.weapon).auto && !this._has('attack')) { this.buffer.push('attack', this.world.time); }
-      if (this.weapon.ammo && g.mag <= 0 && !this._has('dash')) { startReload(this, this.weapon); this._runCurrent(dt); return; }
+      if (this.weapon.ammo && g.mag <= 0 && !this._has('dash')) { if (this._consume('attack')) this._noteStart('attack'); startReload(this, this.weapon); this._runCurrent(dt); return; }
     }
     if (this._tryActions(CTX_MOVE)) { this._runCurrent(dt); return; }
     this._locomote(dt, 1);

@@ -9,6 +9,10 @@ import { GameWorld } from '../game/world.js';
 import { Player } from '../game/player/player.js';
 import { createEntity } from '../game/combat/entity.js';
 import { CameraRig } from '../render/camera.js';
+import { PlayerOverlay } from '../game/player/overlay.js';
+import { WEAPONS } from '../game/weapons/defs.js';
+import { GUNS } from '../game/weapons/guns.js';
+const ALL_WEAPON_IDS = [...Object.keys(WEAPONS), ...Object.keys(GUNS)];
 
 // Vite resolves these at transform time → no 404s for modules other owners have not landed yet.
 const ENV = import.meta.glob(['../art/env/arena.js', '../art/env/lighting.js', '../art/env/themes.js']);
@@ -59,7 +63,9 @@ export class LabScene {
     if (charMod?.createHunter) { try { rig = await charMod.createHunter({}); } catch (e) { console.warn('[lab] createHunter failed, using fallback rig', e); rig = null; } }
     const wMod = await load(CHAR, '../art/characters/weapons.js');
     if (wMod?.createWeaponModel) weaponFactory = wMod.createWeaponModel;
-    this.player = new Player(ctx, this.world, { x: spawn.player.x, z: spawn.player.z, rig, weaponFactory });
+    const loadout = params.loadout ? String(params.loadout).split(',') : undefined;
+    this.player = new Player(ctx, this.world, { x: spawn.player.x, z: spawn.player.z, rig, weaponFactory, loadout });
+    this.overlay = new PlayerOverlay(this.scene);
     this.player.facing = Math.PI; // face north (up-screen)
     this.world.addEntity(this.player);
     this.spawnPoint = { ...spawn.player };
@@ -77,7 +83,7 @@ export class LabScene {
     this.unsub.push(ctx.events.on('player:death', () => { this._respawnT = 2.0; }));
     // ---- panel + automation
     this._buildPanel();
-    const lab = { spawn: (t, n) => this.spawn(t, n), clear: () => this.clear(), player: this.player, world: this.world, camera: this.cameraRig, types: this.enemyTypes, reset: () => this.reset(), scene: this };
+    const lab = { spawn: (t, n) => this.spawn(t, n), clear: () => this.clear(), player: this.player, world: this.world, camera: this.cameraRig, types: this.enemyTypes, weapons: ALL_WEAPON_IDS, setLoadout: (ids, active) => this.player.setLoadout(ids, active), reset: () => this.reset(), scene: this };
     if (window.__game) window.__game.lab = lab;
     // initial enemies: ?enemies=husk:3,dummy:1  (default: two training dummies)
     const spec = params.enemies ?? 'dummy:2';
@@ -120,21 +126,27 @@ export class LabScene {
   }
   update(realDt) {
     this.world.update(realDt);
-    const boss = this.world.enemies.find((e) => e.kind === 'boss' && e.alive); this.cameraRig.setFraming(boss || null);
     if (!this._camStepped) this.cameraRig.update(realDt, this._charList()); else this.cameraRig.update(0, this._charList());
     this._camStepped = false;
+    this.overlay?.update(realDt, this.player, this.cameraRig);
+    this.player.rig?.setXray?.(!!this.cameraRig.playerOccluded);
     this.arena?.update?.(realDt);
     if (this.lighting) { this.lighting.updateShadowFollow?.(this.player.pos); this.lighting.update?.(realDt); }
     this._panelTick(realDt);
   }
-  _charList() { const c = this._chars || (this._chars = []); c.length = 0; c.push(this.player); for (const e of this.world.enemies) if (e.alive && c.length < 10) c.push(e); return c; }
+  _charList() {
+    const c = this._chars || (this._chars = []); c.length = 0; c.push(this.player); let boss = null;
+    for (const e of this.world.enemies) { if (!e.alive) continue; if (e.kind === 'boss' && !boss) boss = e; if (c.length < 10) c.push(e); }
+    if (boss && !c.includes(boss)) c.push(boss);
+    this.cameraRig.setFraming(boss); return c;
+  }
   hitstopUpdate(realDt) { this.world.hitstopUpdate(realDt); }
 
   exit() {
     this.unsub.forEach((f) => f()); this.unsub.length = 0;
     this.panel?.remove(); window.removeEventListener('keydown', this._onKey);
     try { this.enemySystem?.dispose?.(); } catch (e) { console.warn(e); }
-    this.world?.dispose(); this.cameraRig.dispose(); this.lighting?.dispose?.(); this.arena?.dispose?.();
+    this.overlay?.dispose(); this.world?.dispose(); this.cameraRig.dispose(); this.lighting?.dispose?.(); this.arena?.dispose?.();
     this.scene.traverse((o) => { if (o.isMesh) { o.geometry?.dispose?.(); } });
     for (const d of this.disposables) d.dispose?.();
     if (window.__game?.lab?.scene === this) delete window.__game.lab;
@@ -174,6 +186,7 @@ export class LabScene {
     const opts = this.enemyTypes.map((t) => `<option value="${t}">${t}</option>`).join('');
     el.innerHTML = `<div style="font-weight:600;letter-spacing:.08em;color:#3fe3ff;margin-bottom:6px">COMBAT LAB <span style="float:right;color:#6b7685;font-weight:400">\` to hide</span></div>
       <div style="display:flex;gap:4px;margin-bottom:6px"><select data-k="type" style="flex:1">${opts}</select><input data-k="count" type="number" min="1" max="30" value="3" style="width:44px"><button data-a="spawn">Spawn</button></div>
+      <div style="display:flex;gap:4px;margin-bottom:6px;align-items:center">Primary<select data-k="w0" style="flex:1">${ALL_WEAPON_IDS.map((w) => `<option ${w === this.player.loadout[0] ? 'selected' : ''}>${w}</option>`).join('')}</select>2nd<select data-k="w1" style="flex:1">${ALL_WEAPON_IDS.map((w) => `<option ${w === this.player.loadout[1] ? 'selected' : ''}>${w}</option>`).join('')}</select></div>
       <div style="display:flex;gap:4px;margin-bottom:6px"><button data-a="clear" style="flex:1">Clear</button><button data-a="reset" style="flex:1">Reset</button><button data-a="swap" style="flex:1">Swap wpn</button></div>
       <label style="display:block"><input type="checkbox" data-k="god"> Invincible</label>
       <label style="display:block"><input type="checkbox" data-k="hitboxes" ${this.world.debug ? 'checked' : ''}> Show hitboxes</label>
@@ -196,6 +209,7 @@ export class LabScene {
       if (k === 'ai') this.enemySystem?.setAI?.(e.target.checked);
       if (k === 'ts') { this.ctx.engine.timeScale = +e.target.value; }
       if (k === 'aa') this.ctx.settings.set('aimAssist', +e.target.value);
+      if (k === 'w0' || k === 'w1') { this.player.setLoadout([q('[data-k=w0]').value, q('[data-k=w1]').value], k === 'w0' ? 0 : 1); e.target.blur(); }
     });
     this._onKey = (e) => { if (e.code === 'Backquote') { el.style.display = el.style.display === 'none' ? 'block' : 'none'; } };
     window.addEventListener('keydown', this._onKey);
@@ -208,7 +222,8 @@ export class LabScene {
     const p = this.player, q = (s) => this.panel.querySelector(s);
     q('[data-v=ts]').textContent = (+this.ctx.engine.timeScale).toFixed(2); q('[data-v=aa]').textContent = (+this.ctx.settings.get('aimAssist')).toFixed(2);
     const lat = p.latency.slice(-4).map((l) => `${l.action}:${l.frames}f`).join(' ');
-    q('[data-v=info]').textContent = `state ${p.state}  hp ${p.hp}/${p.maxHp}\nweapon ${p.weaponId}  dash ${p.dashCharges}  ammo ${p.ammo}  flask ${p.flasks}\nenemies ${this.world.enemies.filter((e) => e.alive).length}  latency ${lat || '-'}`;
+    const h = p.hud(); const gunTxt = h.gun ? (h.heat !== null ? `heat ${(h.heat * 100) | 0}%${h.overheated ? ' OVERHEAT' : ''}` : `mag ${h.mag}/${h.magMax}`) + (h.empowered ? ' EMP' : '') + (h.reload ? ` reload ${(h.reload.t * 100) | 0}%` : '') : `sidearm ${p.ammo}`;
+    q('[data-v=info]').textContent = `state ${p.state}  hp ${p.hp}/${p.maxHp}\nweapon ${p.weaponId}  dash ${p.dashCharges}  ${gunTxt}  flask ${p.flasks}\nenemies ${this.world.enemies.filter((e) => e.alive).length}  latency ${lat || '-'}`;
   }
 }
 

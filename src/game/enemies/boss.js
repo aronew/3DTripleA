@@ -20,40 +20,40 @@ export const BOSS_DEFS = {
     attacks: [
       // track:true → the slam circle is placed on the target's position at lock (clamped to reach), not a fixed offset
       { id: 'slam', kind: 'melee', token: 'boss', track: true, reach: [2.2, 7.5], range: [0, 8], aim: 0.35, telegraph: 0.8, active: 0.15, recover: 0.8, cooldown: 0,
-        shape: { type: 'circle', r: 3.0 }, damage: 25, element: 'physical', poiseDamage: 35, knockback: 10, hitstop: 0.1, shake: 0.5 },
+        shape: { type: 'circle', r: 3.0 }, damage: 16, element: 'physical', poiseDamage: 35, knockback: 10, hitstop: 0.1, shake: 0.5 },
       // feint: long hammer hold (aim, no decal), then a long telegraph — breaks rhythm-dodging
       { id: 'slam_delay', kind: 'melee', token: 'boss', track: true, reach: [2.2, 7.5], range: [0, 8], aim: 0.75, telegraph: 1.25, active: 0.15, recover: 0.7, cooldown: 0,
-        shape: { type: 'circle', r: 3.4 }, damage: 28, element: 'physical', poiseDamage: 40, knockback: 11, hitstop: 0.1, shake: 0.55 },
+        shape: { type: 'circle', r: 3.4 }, damage: 17, element: 'physical', poiseDamage: 40, knockback: 11, hitstop: 0.1, shake: 0.55 },
       // tracked slam ringed by forge vents on the escape routes (vents erupt 0.25 s after the slam) — both fully telegraphed
       { id: 'slam_vents', kind: 'melee', token: 'boss', track: true, reach: [2.2, 7.5], range: [0, 9], aim: 0.35, telegraph: 0.85, active: 0.15, recover: 0.6, cooldown: 0,
-        ringVents: { count: 4, r: 1.5, gap: 1.0, delay: 0.25 }, shape: { type: 'circle', r: 2.8 }, damage: 24, element: 'physical', poiseDamage: 35, knockback: 9, hitstop: 0.09, shake: 0.5,
-        ventHit: { damage: 14, element: 'ember', poiseDamage: 15, knockback: 5, hitstop: 0.06, status: { id: 'burn', stacks: 2, duration: 3 } } },
+        ringVents: { count: 4, r: 1.5, gap: 1.0, delay: 0.25 }, shape: { type: 'circle', r: 2.8 }, damage: 15, element: 'physical', poiseDamage: 35, knockback: 9, hitstop: 0.09, shake: 0.5,
+        ventHit: { damage: 9, element: 'ember', poiseDamage: 15, knockback: 5, hitstop: 0.06, status: { id: 'burn', stacks: 2, duration: 3 } } },
       { id: 'slam_c', kind: 'melee', token: 'boss', track: true, reach: [2.2, 7.5], range: [0, 8], aim: 0.3, telegraph: 0.8, active: 0.15, recover: 0.2, cooldown: 0,
-        shape: { type: 'circle', r: 3.0 }, damage: 24, element: 'physical', poiseDamage: 35, knockback: 9, hitstop: 0.09, shake: 0.45, combo: 'slam_track' },
+        shape: { type: 'circle', r: 3.0 }, damage: 15, element: 'physical', poiseDamage: 35, knockback: 9, hitstop: 0.09, shake: 0.45, combo: 'slam_track' },
       { id: 'slam_track', kind: 'melee', token: 'boss', comboOnly: true, track: true, reach: [2.2, 8], range: [0, 12], aim: 0.2, telegraph: 0.75, active: 0.15, recover: 0.9, cooldown: 0,
-        shape: { type: 'circle', r: 2.8 }, damage: 22, element: 'ember', poiseDamage: 30, knockback: 9, hitstop: 0.09, shake: 0.45, status: { id: 'burn', stacks: 1, duration: 3 } },
-      { id: 'sweep', kind: 'melee', token: 'boss', range: [0, 6.5], aim: 0.3, telegraph: 0.9, active: 0.2, recover: 0.2, cooldown: 0,
-        shape: { type: 'sector', r: 6.4, angle: 200 * D, offset: -0.4 }, damage: 20, element: 'physical', poiseDamage: 25, knockback: 9, hitstop: 0.08, shake: 0.3, combo: 'lunge' },
+        shape: { type: 'circle', r: 2.8 }, damage: 14, element: 'ember', poiseDamage: 30, knockback: 9, hitstop: 0.09, shake: 0.45, status: { id: 'burn', stacks: 1, duration: 3 } },
+      { id: 'sweep', kind: 'melee', token: 'boss', range: [0, 6.0], aim: 0.3, telegraph: 0.9, active: 0.2, recover: 0.2, cooldown: 0,
+        shape: { type: 'sector', r: 5.6, angle: 200 * D, offset: -0.4 }, damage: 12, element: 'physical', poiseDamage: 25, knockback: 9, hitstop: 0.08, shake: 0.3, combo: 'lunge' },
       // follow-up aimed at where the player ended up (dash landing point): snaps facing at lock, lane telegraph, rush
       { id: 'lunge', kind: 'charge', token: 'boss', comboOnly: true, snap: true, range: [0, 14], aim: 0.2, telegraph: 0.7, active: 1.0, recover: 1.0, cooldown: 0,
-        chargeSpeed: 14, maxLen: 9, overshoot: 1.5, shape: { type: 'line', width: 2.4, offset: 0 }, damage: 20, element: 'physical', poiseDamage: 30, knockback: 12, hitstop: 0.09, wallStun: 1.6 },
+        chargeSpeed: 14, maxLen: 9, overshoot: 1.5, shape: { type: 'line', width: 2.4, offset: 0 }, damage: 12, element: 'physical', poiseDamage: 30, knockback: 12, hitstop: 0.09, wallStun: 1.6 },
       { id: 'wave', kind: 'projectile', token: 'boss', range: [0, 40], aim: 0.3, telegraph: 0.8, active: 0.1, recover: 0.6, cooldown: 0,
         projectile: 'ember_wave', count: 3, spread: 24 * D, shape: { type: 'line', width: 1.6, offset: 1.6 } },
       { id: 'wave5', kind: 'projectile', token: 'boss', range: [0, 40], aim: 0.25, telegraph: 0.75, active: 0.1, recover: 0.5, cooldown: 0,
         projectile: 'ember_wave', count: 5, spread: 20 * D, shape: { type: 'line', width: 1.6, offset: 1.6 } },
       { id: 'vents', kind: 'vents', token: 'boss', range: [0, 40], aim: 0.3, telegraph: 1.0, active: 0.4, recover: 0.4, cooldown: 0,
-        count: 4, r: 1.7, damage: 14, element: 'ember', poiseDamage: 15, knockback: 5, hitstop: 0.06, status: { id: 'burn', stacks: 2, duration: 3 } },
+        count: 4, r: 1.7, damage: 9, element: 'ember', poiseDamage: 15, knockback: 5, hitstop: 0.06, status: { id: 'burn', stacks: 2, duration: 3 } },
       { id: 'summon', kind: 'summon', token: 'boss', range: [0, 40], aim: 0.25, telegraph: 1.0, active: 0.1, recover: 0.5, cooldown: 0,
         summons: ['husk', 'husk', 'swarmling', 'warden_spitter'], maxMinions: 4 },
       { id: 'summon3', kind: 'summon', token: 'boss', range: [0, 40], aim: 0.25, telegraph: 1.0, active: 0.1, recover: 0.4, cooldown: 0,
         summons: ['husk', 'mirror_acolyte', 'swarmling', 'swarmling'], maxMinions: 4 },
       // P3 combo chain (each link has its own ≥0.7 s telegraph); slams track the target
       { id: 'combo_slam1', kind: 'melee', token: 'boss', track: true, reach: [2.2, 7.5], range: [0, 8], aim: 0.25, telegraph: 0.75, active: 0.15, recover: 0.15, cooldown: 0,
-        shape: { type: 'circle', r: 3.0 }, damage: 22, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.45, combo: 'combo_slam2' },
+        shape: { type: 'circle', r: 3.0 }, damage: 14, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.45, combo: 'combo_slam2' },
       { id: 'combo_slam2', kind: 'melee', token: 'boss', comboOnly: true, track: true, reach: [2.2, 8], range: [0, 12], aim: 0.2, telegraph: 0.7, active: 0.15, recover: 0.15, cooldown: 0,
-        shape: { type: 'circle', r: 3.0 }, damage: 22, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.45, combo: 'combo_sweep' },
+        shape: { type: 'circle', r: 3.0 }, damage: 14, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.45, combo: 'combo_sweep' },
       { id: 'combo_sweep', kind: 'melee', token: 'boss', comboOnly: true, range: [0, 14], aim: 0.2, telegraph: 0.75, active: 0.2, recover: 0.15, cooldown: 0,
-        shape: { type: 'sector', r: 6.4, angle: 220 * D, offset: -0.4 }, damage: 20, element: 'ember', poiseDamage: 25, knockback: 10, hitstop: 0.08, shake: 0.3, status: { id: 'burn', stacks: 1, duration: 3 }, combo: 'lunge' },
+        shape: { type: 'sector', r: 5.6, angle: 220 * D, offset: -0.4 }, damage: 12, element: 'ember', poiseDamage: 25, knockback: 10, hitstop: 0.08, shake: 0.3, status: { id: 'burn', stacks: 1, duration: 3 }, combo: 'lunge' },
     ],
     // Learnable cycles. Melee entries walk into range for up to 1.6 s, else swap for a wave.
     patterns: [
@@ -62,7 +62,7 @@ export const BOSS_DEFS = {
       ['combo_slam1', 'wave5', 'slam_vents', 'summon3', 'sweep', 'slam_delay', 'combo_slam1', 'slam_vents', 'wave5'],
     ],
     gaps: [0.35, 0.25, 0.15],
-    ring: { every: 9, telegraph: 1.2, active: 0.35, width: 3.2, damage: 12, element: 'ember', poiseDamage: 10, knockback: 7, hitstop: 0.05, status: { id: 'burn', stacks: 2, duration: 3 } },
+    ring: { every: 9, telegraph: 1.2, active: 0.35, width: 3.2, damage: 10, element: 'ember', poiseDamage: 10, knockback: 7, hitstop: 0.05, status: { id: 'burn', stacks: 2, duration: 3 } },
   },
 };
 ENEMY_DEFS.anvil_sovereign = BOSS_DEFS.anvil_sovereign; // registry lookups (spawn by type) — kept out of defsFor() via role 'boss'

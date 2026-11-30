@@ -218,3 +218,10 @@ describe('robustness: enemies never end inside solids', () => {
     }
   });
 });
+
+describe('projectiles', () => {
+  it('a spitter orb that reaches a standing target deals damage (regression)', () => {
+    const h = createHarness({ map: openArena(26, 26), seed: 3 }); const e = h.spawn('warden_spitter', 0, -7); e.cooldowns.mortar = 99; e.cooldowns.fan = 99;
+    h.run(400); expect(h.hitsOnPlayer().some((x) => (x.p.hit.tags || []).includes('ember_orb'))).toBe(true);
+  });
+});

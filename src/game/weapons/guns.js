@@ -7,6 +7,7 @@
 // Weapon-level: gun:true, ammo:{size, reloadFrames, perfect:[f0,f1], jamFrames, perfectBonus:{damagePct, shots}}
 //               or heat:{max, coolPerSec, overheatFrames, vent:{frames, perfect:[f0,f1]}}
 // Per-shot feel: guns use per-target micro-freeze (hit.microFreeze) instead of global hit-stop, plus recoil kicks.
+import { publishSwing } from './defs.js';
 const PI = Math.PI;
 const hit = (o) => ({ element: 'physical', critChance: 0.06, hitstop: 0, microFreeze: 0.045, tags: [], ...o });
 const NO_LUNGE = undefined;
@@ -129,3 +130,6 @@ export const GUN_BASH = {
 };
 
 export const GUNS = { rifle: RIFLE, scatter: SCATTER, lance: LANCE };
+
+for (const w of Object.values(GUNS)) { Object.values(w.attacks).forEach(publishSwing); w.heavy.variants.forEach(publishSwing); publishSwing(w.special.attack); }
+publishSwing(GUN_BASH);

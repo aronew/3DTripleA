@@ -88,11 +88,13 @@ export class CameraRig {
     let dist = this.distance;
     const ft = this.frameTarget;
     if (ft && ft.alive !== false) {
-      const dx = ft.pos.x - t.pos.x, dz = ft.pos.z - t.pos.z, sep = Math.hypot(dx, dz);
-      // V1-07: frame wide — shift only part-way toward the boss and pull back generously so arena context stays visible
-      const w = Math.min(0.32, sep / 45 + 0.1);
+      // V1-07: frame wide. Tall bosses project "up" the screen (−Z) by ~height/tan(pitch), so frame their upper body too;
+      // shift part-way toward the boss and pull back generously so the arena around both stays readable.
+      const hz = (ft.height || 2) * 0.5 / Math.tan(this.pitch);
+      const dx = ft.pos.x - t.pos.x, dz = ft.pos.z - hz - t.pos.z, sep = Math.hypot(dx, dz);
+      const w = Math.min(0.42, sep / 40 + 0.15);
       g.x = g.x + dx * w; g.z = g.z + dz * w;
-      dist = this.distance * 1.12 + Math.max(0, sep - 4) * 0.95; dist = Math.min(dist, this.distance * 1.8);
+      dist = this.distance * 1.15 + Math.max(0, sep - 3) * 0.9; dist = Math.min(dist, this.distance * 1.9);
     }
     if (this.bounds) { const b = this.bounds; g.x = Math.max(b.minX, Math.min(b.maxX, g.x)); g.z = Math.max(b.minZ, Math.min(b.maxZ, g.z)); }
     this._goalDist = dist;

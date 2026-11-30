@@ -5,6 +5,8 @@
 //   dir.start(); ... dir.update(dt) is ticked by the EnemySystem; dir.done / 'encounter:clear' / 'room:clear' when finished.
 import { getEnemySystem } from './system.js';
 import { RNG, hashString } from '../../core/rng.js';
+import './planets.js'; // planets 2–3 roster must be registered wherever the director is used
+const PLANET_INDEX = { kharon: 1, ilyth: 2, varn: 3 };
 import { ENEMY_DEFS, defsFor, COLORS } from './defs.js';
 
 export const DIRECTOR_DEFAULTS = {
@@ -19,7 +21,7 @@ export const DIRECTOR_DEFAULTS = {
 export class EncounterDirector {
   constructor(world, o = {}) {
     this.world = world; this.sys = getEnemySystem(world); this.o = { ...DIRECTOR_DEFAULTS, ...o };
-    this.planet = o.planet ?? 1; this.depth = o.depth ?? 0; this.intensity = o.intensity ?? 0;
+    this.planet = typeof o.planet === 'string' ? (PLANET_INDEX[o.planet] ?? (+o.planet || 1)) : (o.planet ?? 1); this.depth = o.depth ?? 0; this.intensity = o.intensity ?? 0;
     // seed-stable compositions: independent of prior play (G1-11)
     this.rng = o.rng || new RNG(hashString(`director:${o.seed ?? 'x'}:${o.room?.id ?? ''}:${this.depth}`));
     this.elite = !!(o.elite || o.tier === 'elite' || o.room?.type === 'elite');
