@@ -70,7 +70,7 @@ export const ENEMY_DEFS = {
     ],
   },
   sentinel: {
-    type: 'sentinel', tier: 'standard', name: 'Basalt Sentinel', planet: [1], role: 'melee', weight: 'medium', cost: 3, minDepth: 1, maxPerWave: 3, elite: true,
+    type: 'sentinel', tier: 'standard', name: 'Basalt Sentinel', planet: [1], role: 'melee', weight: 'medium', cost: 3, minDepth: 0, maxPerWave: 3, elite: true,
     hp: 140, armor: 20, resist: { physical: 0.1, ember: 0.2, arc: -0.1, void: 0 }, poise: 60, mass: 2.2, radius: 0.6, height: 2.1,
     speed: 2.7, accel: 14, turnRate: 2.4, aggroRange: 16, flinch: false, staggerTime: 1.4,
     shield: { arc: 120 * D, damageMult: 0.25, poiseMult: 0.3 }, ringRange: 3.6, color: 0x3c3f46,
@@ -85,7 +85,7 @@ export const ENEMY_DEFS = {
   // Projectile-blocker: a frontal mirror absorbs player projectiles (0 damage) and stores them as charge, then releases a
   // telegraphed fan ("mirror burst") scaled by the charge. Melee or flanking bypasses the mirror.
   mirror_acolyte: {
-    type: 'mirror_acolyte', tier: 'standard', name: 'Mirror Acolyte', planet: [1], role: 'mirror', brain: 'mirror', weight: 'medium', cost: 3, minDepth: 1, maxPerWave: 2, elite: true,
+    type: 'mirror_acolyte', tier: 'standard', name: 'Mirror Acolyte', planet: [1], role: 'mirror', brain: 'mirror', weight: 'medium', cost: 3, minDepth: 0, maxPerWave: 2, elite: true,
     hp: 90, armor: 10, resist: { physical: 0, ember: 0.3, arc: 0, void: 0 }, poise: 40, mass: 1.4, radius: 0.5, height: 2.0,
     speed: 3.0, accel: 16, turnRate: 4.0, aggroRange: 18, flinch: true, flinchTime: 0.35, flinchImmune: 1.2, staggerTime: 1.3,
     mirror: { arc: 110 * D, maxCharge: 6 }, keepRange: [4.5, 8], fleeRange: 2.5, color: 0x3a3440,

@@ -252,7 +252,7 @@ export class Enemy {
         A.shapes.push(makeShape('line', ox, oz, { facing: ang, len, width: s.width ?? pd.radius * 2.2 }));
       }
     } else if (a.kind === 'charge') {
-      const len = this.sys.col ? this.sys.clearance(this.pos.x, this.pos.z, f.x, f.z, a.maxLen, this.radius) : a.maxLen;
+      const ml = A.maxLenOverride || a.maxLen; A.maxLenOverride = 0; const len = this.sys.col ? this.sys.clearance(this.pos.x, this.pos.z, f.x, f.z, ml, this.radius) : ml;
       A.len = Math.max(0.5, len);
       A.shapes.push(makeShape('line', this.pos.x, this.pos.z, { facing: this.facing, len: A.len + s.width / 2, width: s.width }));
     } else if (a.kind === 'pound') {
@@ -306,7 +306,7 @@ export class Enemy {
       this.vel.set(A.dirX * a.chargeSpeed, 0, A.dirZ * a.chargeSpeed); A.travelled = lim;
       if (A.hb) { A.hb.shape.x = this.pos.x; A.hb.shape.z = this.pos.z; }
       if (hit || A.travelled >= A.len - 1e-3 || A.t > a.active) {
-        if (hit || A.len < a.maxLen - 0.5) { this.wallStunned = hit; if (hit) { this.sys.emit('camera:shake', { strength: 0.45, duration: 0.35 }); this.sys.emit('enemy:wallImpact', { entity: this, pos: this.pos }); } }
+        if (hit) { this.wallStunned = hit; if (hit) { this.sys.emit('camera:shake', { strength: 0.45, duration: 0.35 }); this.sys.emit('enemy:wallImpact', { entity: this, pos: this.pos }); } }
         this.vel.set(0, 0, 0); return true;
       }
       return false;

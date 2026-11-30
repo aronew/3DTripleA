@@ -51,4 +51,13 @@ describe('fx system', () => {
     for (let i = 0; i < 10; i++) ps.emit(0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0.1, 0);
     expect(ps.wrapped).toBe(true); expect(ps.head).toBe(4); // (2 + 10) % 8
   });
+  it('kill/death ember bursts on normal enemies stay short (V1-12: <= 0.45 s)', () => {
+    const { ctx, fx, ent } = setup(); const p = ent(0, 2, 'player'), e = ent(0, 0); fx.add.clear();
+    const h0 = fx.add.head;
+    ctx.events.emit('hit', { target: e, attacker: p, hit: { damage: 50, element: 'physical', dir: { x: 0, z: -1 } }, result: { damage: 50, killed: true } });
+    ctx.events.emit('death', { entity: e });
+    const T = fx.add.aTime.array; let maxLife = 0;
+    for (let i = h0; i < fx.add.head; i++) maxLife = Math.max(maxLife, T[i * 4 + 1]);
+    expect(maxLife).toBeLessThanOrEqual(0.45);
+  });
 });

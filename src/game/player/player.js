@@ -13,14 +13,18 @@ import { createFallbackRig } from './fallbackRig.js';
 import { WEAPONS, SIDEARM, DEFAULT_LOADOUT, attackFrames, firstLight } from '../weapons/defs.js';
 import { createWeaponModel, disposeObject } from '../weapons/models.js';
 import { PLAYER_TUNING } from './tuning.js';
+import { GUNS, GUN_BASH } from '../weapons/guns.js';
+import { gunState, hasAmmo, fireShot, beamFrame, coolGuns, needsReload, startReload, reloadPress, finishReload, muzzle } from './gunKit.js';
 import { defaultCombatStats, applyMetaStats } from './stats.js';
 import { ProcRuntime } from '../combat/procs.js';
 
 export { PLAYER_TUNING };
-const CTX_MOVE = Object.freeze({ dash: true, heavy: true, special: true, light: true, ranged: true, heal: true, swap: true, consumeFailed: true });
+const CTX_MOVE = Object.freeze({ dash: true, heavy: true, special: true, light: true, ranged: true, heal: true, swap: true, reload: true, consumeFailed: true });
 const CTX_DASH_ONLY = Object.freeze({ dash: true });
 const CTX_DASH_CANCEL = Object.freeze({ heavy: true, special: true, light: true, ranged: true });
-const BUFFERED = new Set(['attack', 'heavy', 'special', 'ranged', 'dash', 'heal', 'swap', 'interact']);
+const BUFFERED = new Set(['attack', 'heavy', 'special', 'ranged', 'dash', 'heal', 'swap', 'interact', 'reload']);
+const ALL = { ...WEAPONS, ...GUNS };
+export const DEFAULT_HYBRID_LOADOUT = ['glaive', 'rifle'];
 const TAU = Math.PI * 2;
 const wrap = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const smooth = (u) => u * u * (3 - 2 * u);
@@ -33,11 +37,12 @@ export class Player {
     Object.assign(this, createEntity({ kind: 'player', team: 'player', type: 'warden', x: o.x || 0, z: o.z || 0, radius: T.radius, hp: T.hp, maxPoise: T.maxPoise, mass: 1 }));
     this.takeHit = this._takeHit; // override base
     this.ctx = ctx; this.world = world; this.input = ctx.input; this.events = ctx.events; this.height = 1.8;
-    this.T = T; this.buffer = new InputBuffer(T.buffer);
+    this.T = T; this.buffer = new InputBuffer(T.buffer, T.bufferWindows);
     this.state = 'move'; this.stateT = 0;
     this.moveVel = new THREE.Vector3(); this.moveIn = { x: 0, z: 0 };
     this.aimDir = { x: 0, z: 1 }; this.aimSource = 'facing'; this.aimHoldT = 0; this._aimPt = new THREE.Vector3();
-    this.loadout = (o.loadout || DEFAULT_LOADOUT).filter((id) => WEAPONS[id]); this.weaponIndex = 0;
+    this.loadout = (o.loadout || DEFAULT_HYBRID_LOADOUT).filter((id) => ALL[id]); if (!this.loadout.length) this.loadout = ['glaive']; this.weaponIndex = 0;
+    this.gunStates = {}; this.reload = null; this.aimDist = 8; this.cameraAimLead = 0; this._perfectDodgeCd = 0;
     this.atk = null; this.comboNext = null; this.comboLinger = 0;
     this.charge = null; this.dash = null; this.heal = null; this.hurt = null;
     this.dashCharges = T.dash.charges; this.dashRecharge = 0;
@@ -54,7 +59,7 @@ export class Player {
       pull(); this.hp = this.maxHp; this.flasks = this.flaskMax; this.dashCharges = this.maxDashCharges;
       if (this.events) this._unsub.push(this.events.on('meta:changed', pull));
     }
-    if (this.events) this._unsub.push(this.events.on('evade', (p) => { if (p.target === this && this.state === 'dash') { this.events.emit('player:perfectDash', { entity: this }); this.procs.trigger('perfect_dash', { pos: this.pos }); } }));
+    if (this.events) this._unsub.push(this.events.on('evade', (p) => { if (p.target === this) this._onEvade(p); }));
     this._prevFacing = this.facing; this.turnRateObserved = 0;
     this._rigState = { speed: 0, maxSpeed: T.maxSpeed, moveLocal: { x: 0, z: 0 }, turnRate: 0, grounded: true, action: null, hitReact: null, stagger: false, dead: false, deathT: 0, dash: null, aimLocal: { x: 0, z: 1 }, weapon: null };
     this._action = { name: '', t: 0, phase: 'windup', swing: null, bounds: [0.25, 0.5], weapon: '', kind: '', charge: 0, id: '' };
@@ -66,13 +71,18 @@ export class Player {
   }
 
   get weaponId() { return this.loadout[this.weaponIndex] || 'glaive'; }
-  get weapon() { return WEAPONS[this.weaponId]; }
+  get weapon() { return ALL[this.weaponId] || WEAPONS.glaive; }
+  get isGun() { return !!this.weapon.gun; }
+  weaponDef(id) { return ALL[id] || null; }
+  /** Replace the loadout (primary, secondary). Keeps per-gun magazines. */
+  setLoadout(ids, active = 0) { const l = ids.filter((id) => ALL[id]); if (!l.length) return; this.loadout = l; this.weaponIndex = Math.min(active, l.length - 1); this.atk = null; this.comboNext = null; if (this.state !== 'dead') this._setState('move'); this._equipModel(); this.events?.emit('weapon:swap', { entity: this, weapon: this.weaponId }); }
   /** HUD-friendly snapshot (UI owner may poll this). */
-  hud() { return { hp: this.hp, maxHp: this.maxHp, flasks: this.flasks, flaskMax: this.flaskMax, dashCharges: this.dashCharges, dashMax: this.maxDashCharges, shield: this.shield, ammo: this.ammo, ammoMax: SIDEARM.ammo.max, weapon: this.weaponId, specialCd: this.specialCd[this.weaponId] || 0, specialMax: this.weapon.special.cooldown, state: this.state }; }
+  hud() { const w = this.weapon, g = w.gun ? gunState(this, w) : null; return { gun: !!w.gun, mag: g ? g.mag : null, magMax: w.ammo?.size ?? null, heat: g && w.heat ? g.heat / w.heat.max : null, overheated: !!g?.overheated, empowered: !!g?.empowered, reload: this.reload ? { t: this.reload.f / this.reload.frames, perfect: this.reload.perfect.map((f) => f / this.reload.frames), jammed: this.reload.jammed } : null, loadout: this.loadout.slice(), hp: this.hp, maxHp: this.maxHp, flasks: this.flasks, flaskMax: this.flaskMax, dashCharges: this.dashCharges, dashMax: this.maxDashCharges, shield: this.shield, ammo: this.ammo, ammoMax: SIDEARM.ammo.max, weapon: this.weaponId, specialCd: this.specialCd[this.weaponId] || 0, specialMax: this.weapon.special.cooldown, state: this.state }; }
 
   _equipModel() {
     if (this.weaponModel) { (this.rig.detach ? this.rig.detach(this.weaponModel) : this.weaponModel.parent?.remove(this.weaponModel)); if (!this.weaponModel.userData.sharedGeometry) disposeObject(this.weaponModel); }
-    let m; try { m = this.weaponFactory(this.weapon.model); } catch { m = createWeaponModel(this.weapon.model); }
+    let m; try { m = this.weaponFactory(this.weapon.model); } catch { m = null; }
+    if (!m || (this.weapon.gun && m.userData?.weaponKind && m.userData.weaponKind !== 'gun')) m = createWeaponModel(this.weapon.model);
     if (this.rig.setWeapon) this.rig.setWeapon(m, this.weaponId); else this.rig.attach?.(m, 'hand_r');
     this.weaponModel = m;
   }
@@ -110,10 +120,17 @@ export class Player {
       if (l > 0.2) { x = this.moveIn.x; z = this.moveIn.z; src = 'move'; } else { x = Math.sin(this.facing); z = Math.cos(this.facing); l = 1; src = 'facing'; }
     }
     this.aimDir.x = x / l; this.aimDir.z = z / l; this.aimSource = src;
+    this.aimDist = src === 'virtual' || src === 'mouse' ? l : (this.weapon.aimRange ?? 8) * 0.6;
   }
   /** Aim direction for starting an action, with soft aim-assist applied. Returns {x,z,target}. */
   _assistedAim(kind) {
     const s0 = this.ctx.settings?.get?.('aimAssist') ?? 0.5;
+    if (this.isGun && kind !== 'quick') {
+      // guns: stronger assist — stick magnetism, looser mouse cone than melee
+      const A = this.weapon.assist || {}, src = this.aimSource;
+      const mul = src === 'mouse' ? 0.6 : src === 'stick' ? 1.15 : 1.0;
+      return aimAssist(this.pos, this.aimDir, this.world.enemies, { strength: Math.min(1, s0 * mul), maxDist: A.maxDist ?? 14, minCone: 0.06, maxCone: (A.cone ?? 0.2) * 1.6 });
+    }
     const srcMul = this.aimSource === 'mouse' ? 0.35 : this.aimSource === 'move' || this.aimSource === 'facing' ? 1.0 : 0.85;
     const ranged = kind === 'ranged' || kind === 'special';
     return aimAssist(this.pos, this.aimDir, this.world.enemies, { strength: s0 * srcMul, maxDist: ranged ? 15 : 5.5, minCone: ranged ? 0.06 : 0.15, maxCone: ranged ? 0.3 : 0.7 });
@@ -140,6 +157,7 @@ export class Player {
       case 'dash': this._tickDash(dt); break;
       case 'heal': this._tickHeal(dt); break;
       case 'hurt': this._tickHurt(dt); break;
+      case 'reload': this._tickReload(dt); break;
       default: this._setState('move');
     }
     const d = this.T.dash;
@@ -148,6 +166,7 @@ export class Player {
     this.vel.set(this.moveVel.x + this.extraVel.x, 0, this.moveVel.z + this.extraVel.z);
     // observed turn rate for rig lean
     this.turnRateObserved = wrap(this.facing - this._prevFacing) / dt; this._prevFacing = this.facing;
+    this.cameraAimLead = this.isGun ? 3.5 : 0;
   }
   _timers(dt) {
     if (this.invulnT > 0) this.invulnT -= dt;
@@ -158,6 +177,7 @@ export class Player {
     const am = SIDEARM.ammo;
     if (this.ammo < am.max) { this.ammoT -= dt; if (this.ammoT <= 0) { this.ammo++; this.ammoT = am.regenInterval; } }
     for (const k in this.specialCd) if (this.specialCd[k] > 0) this.specialCd[k] = Math.max(0, this.specialCd[k] - dt);
+    coolGuns(this, dt); if (this._perfectDodgeCd > 0) this._perfectDodgeCd -= dt;
     const now = this.world.time;
     if (this.buffs.length) this.buffs = this.buffs.filter((b) => b.until > now);
     if (this.shield > 0 && now >= this.shieldUntil) this.shield = 0;
@@ -194,14 +214,21 @@ export class Player {
       else if (from.consumeFailed) { this._consume('special'); this.events?.emit('special:cooldown', { entity: this, remaining: cd }); }
     }
     if (from.light && this._has('attack')) {
-      this._consume('attack'); this._noteStart('attack');
       const next = from.chainTo || (this.comboNext && this.weapon.attacks[this.comboNext]) || firstLight(this.weapon);
-      this._startAttack(next); return true;
+      if (this.isGun && !hasAmmo(this, this.weapon, next.shots?.[0]?.ammo ?? 1)) {
+        // empty → the press becomes a reload (never discarded)
+        if (from.reload !== false) { this._consume('attack'); this._noteStart('attack'); if (needsReload(this, this.weapon) && !gunState(this, this.weapon).overheated) { startReload(this, this.weapon); return true; } }
+      } else { this._consume('attack'); this._noteStart('attack'); this._startAttack(next); return true; }
     }
     if (from.ranged && this._has('ranged')) {
       this._consume('ranged');
+      if (this.isGun) { this._noteStart('ranged'); this._startAttack(GUN_BASH); return true; } // secondary band: quick melee bash
       if (this.ammo > 0) { this._noteStart('ranged'); this._fire(); return true; }
       this.events?.emit('ranged:empty', { entity: this });
+    }
+    if (from.reload && (this._has('reload') || this._has('interact')) && this.isGun) {
+      this._consume('reload'); this._consume('interact');
+      if (needsReload(this, this.weapon) && !gunState(this, this.weapon).overheated) { this._noteStart('reload'); startReload(this, this.weapon); return true; }
     }
     if (from.heal && this._has('heal')) {
       this._consume('heal');
@@ -214,10 +241,19 @@ export class Player {
 
   // ── move
   _tickMove(dt) {
+    if (this.isGun) {
+      const g = gunState(this, this.weapon);
+      if (g.overheated) { startReload(this, this.weapon, true); this._runCurrent(dt); return; }
+      // held trigger keeps auto weapons firing; empty magazine auto-reloads
+      if (this.input.held('attack') && firstLight(this.weapon).auto && !this._has('attack')) { this.buffer.push('attack', this.world.time); }
+      if (this.weapon.ammo && g.mag <= 0 && !this._has('dash')) { startReload(this, this.weapon); this._runCurrent(dt); return; }
+    }
     if (this._tryActions(CTX_MOVE)) { this._runCurrent(dt); return; }
     this._locomote(dt, 1);
     const sp = Math.hypot(this.moveVel.x, this.moveVel.z);
-    if (this.aimSource === 'stick' || this.aimHoldT > 0) this._turnToward(this.aimDir.x, this.aimDir.z, this.T.turnRate, dt);
+    // guns: twin-stick — facing locked to aim whenever aim is explicit
+    if (this.isGun && this.aimSource !== 'move' && this.aimSource !== 'facing') this._turnToward(this.aimDir.x, this.aimDir.z, 40, dt);
+    else if (this.aimSource === 'stick' || this.aimHoldT > 0) this._turnToward(this.aimDir.x, this.aimDir.z, this.T.turnRate, dt);
     else if (sp > 0.3 && Math.hypot(this.moveIn.x, this.moveIn.z) > 0.1) this._turnToward(this.moveIn.x, this.moveIn.z, this.T.turnRate, dt);
     // footsteps
     this.stride += sp * dt;
@@ -229,6 +265,7 @@ export class Player {
     else if (this.state === 'dash') this._tickDash(dt);
     else if (this.state === 'charge') this._tickCharge(dt);
     else if (this.state === 'heal') this._tickHeal(dt);
+    else if (this.state === 'reload') this._tickReload(dt, true);
   }
 
   // ── attacks
@@ -236,11 +273,12 @@ export class Player {
     const aim = this._assistedAim(def.kind);
     this.facing = Math.atan2(aim.x, aim.z); this._prevFacing = this.facing;
     let lunge = def.lunge ? def.lunge.dist : 0;
-    if (aim.target && lunge > 0) {
+    if (aim.target && lunge > 0 && !this.weapon.gun) {
       const d = Math.hypot(aim.target.pos.x - this.pos.x, aim.target.pos.z - this.pos.z);
       lunge = Math.max(0, Math.min(lunge, d - (aim.target.radius || 0.4) - this.radius - 0.35));
     }
     const wid = weaponId || (def.kind === 'ranged' ? SIDEARM.id : this.weaponId);
+    if (def.heatCost) { const g = gunState(this, this.weapon); g.heat += def.heatCost; g.coolDelay = 0.4; }
     this.atk = { def, f: 0, acc: 0, weapon: wid, target: aim.target, lunge, aimX: aim.x, aimZ: aim.z, total: attackFrames(def), phase: 'windup', fullCharge: false };
     this.charge = null; this.dash = null; this.heal = null;
     this._setState('attack'); this.aimHoldT = this.T.aimFacingHold;
@@ -255,12 +293,19 @@ export class Player {
     // ---- cancels (evaluated before this frame's actions)
     if (!first) {
       const recover = f >= W + A;
-      const dashOk = f >= (c.dash ?? W + A);
+      // Hades-style: dash may cancel anticipation (windup) of any attack, and anything from the commit frame on
+      const dashOk = f < W || f >= (c.dash ?? W + A);
       const chainOk = def.next && f >= (c.chain ?? W + A) && f <= (c.chainEnd ?? 999);
+      // every press resolves: keep presses alive while they will become legal later in this attack
+      if (!dashOk && this._has('dash')) this.buffer.refresh('dash', this.world.time);
+      if (def.next && f < (c.chain ?? W + A) && this._has('attack')) this.buffer.refresh('attack', this.world.time);
+      if (!recover && (this._has('heavy') || this._has('special'))) { this.buffer.refresh('heavy', this.world.time); this.buffer.refresh('special', this.world.time); }
+      // held trigger on auto guns chains automatically
+      if (def.auto && chainOk && this.input.held('attack') && !this._has('attack')) this.buffer.push('attack', this.world.time);
       const isRanged = def.kind === 'ranged';
       const fl = this._fl || (this._fl = {}), rangedChain = isRanged && f >= (c.chain ?? 99);
       fl.dash = dashOk; fl.heavy = (recover && !isRanged) || rangedChain; fl.special = recover; fl.light = !!chainOk || rangedChain;
-      fl.chainTo = chainOk ? this.weapon.attacks[def.next] : null; fl.ranged = rangedChain || (!isRanged && recover);
+      fl.chainTo = chainOk ? this.weapon.attacks[def.next] : null; fl.ranged = rangedChain || (!isRanged && recover); fl.reload = recover && this.isGun;
       if (this._tryActions(fl)) { this._runCurrent(dt); return; }
       // holding the sidearm trigger re-fires at the auto cadence
       if (isRanged && f >= SIDEARM.autoFireFrames && this.input.held('ranged') && this.ammo > 0) { this._fire(); this._tickAttack(dt, true); return; }
@@ -274,7 +319,8 @@ export class Player {
     const phase = a.phase || 'windup';
     // ---- turning: limited per phase; track assist target if alive, else live aim
     let tx = this.aimDir.x, tz = this.aimDir.z;
-    if (a.target?.alive) { tx = a.target.pos.x - this.pos.x; tz = a.target.pos.z - this.pos.z; }
+    if (this.isGun && def.kind !== 'quick') { const as = this._assistedAim(def.kind); tx = as.x; tz = as.z; } // stick/mouse magnetism while firing
+    else if (a.target?.alive) { tx = a.target.pos.x - this.pos.x; tz = a.target.pos.z - this.pos.z; }
     this._turnToward(tx, tz, (def.turn?.[phase] ?? 4) * Math.max(1, spd), dt);
     this._locomote(dt, def.move || 0);
     if (this.atk === a && a.f >= a.total) {
@@ -293,6 +339,15 @@ export class Player {
     const def = a.def, W = def.frames.windup, A = def.frames.active, f = a.f, out = this._lv || (this._lv = { x: 0, z: 0 });
     out.x = 0; out.z = 0;
     a.phase = f < W ? 'windup' : f < W + A ? 'active' : 'recover';
+    if (def.sustain && f === W + (def.sustain.at || 0) && !a.beamEnded) {
+      if (beamFrame(this, def, a)) return out; // timeline held while the beam is sustained
+    }
+    if (def.shots) for (const sh of def.shots) if (f === W + (sh.at || 0) && !a.dry) fireShot(this, def, a, sh);
+    if (f === W && def.gunFire) {
+      const mz = muzzle(this, 0.7, 1.2, {});
+      this.events?.emit('gun:fire', { entity: this, weapon: a.weapon, muzzle: mz, dir: { x: Math.sin(this.facing), z: Math.cos(this.facing) }, kind: def.gunFire.kind, attackId: def.id, range: def.hitboxes?.[0]?.shape.len ?? def.swing?.radius });
+      if (def.recoil) this.events?.emit('camera:kick', { dir: { x: -Math.sin(this.facing), z: -Math.cos(this.facing) }, strength: def.recoil });
+    }
     if (f === W) {
       if (def.swing) this.events?.emit('swing', { entity: this, weapon: a.weapon, attackId: def.id, arc: { radius: def.swing.radius, angle: Math.abs(def.swing.to - def.swing.from), from: def.swing.from, to: def.swing.to }, t: A / 60, facing: this.facing, kind: def.kind });
       if (def.cameraKick) this.events?.emit('camera:kick', { dir: { x: Math.sin(this.facing), z: Math.cos(this.facing) }, strength: def.cameraKick * 0.35 });
@@ -312,7 +367,7 @@ export class Player {
       pr.attackId = def.id; pr.onHitEntity = this._onHitCb || (this._onHitCb = (t, r, box) => this._onHitConfirm(t, r, box));
     }
     const L = def.lunge;
-    if (L && a.lunge > 0 && f >= L.from && f < L.to) {
+    if (L && a.lunge !== 0 && f >= L.from && f < L.to) {
       const k = L.to - L.from, u0 = (f - L.from) / k, u1 = (f + 1 - L.from) / k;
       const d = a.lunge * (smooth(u1) - smooth(u0));
       out.x = Math.sin(this.facing) * d / dt; out.z = Math.cos(this.facing) * d / dt;
@@ -322,15 +377,17 @@ export class Player {
   }
   /** Final outgoing hit from a def template + meta stats, buffs, empower and procs. */
   _buildHit(tpl, def, a) {
-    const st = this.stats, ranged = def.kind === 'ranged', el = tpl.element || 'physical';
-    let dmg = tpl.damage * (st.damageMult || 1) * (ranged ? (st.rangedDamageMult || 1) * (st.sidearmDamage || 1) : (st.weaponDamage[a.weapon] || 1));
+    const st = this.stats, ranged = def.kind === 'ranged' || (!!this.weaponDef(a.weapon)?.gun && def.kind !== 'quick'), el = tpl.element || 'physical';
+    const sidearm = def.kind === 'ranged';
+    let dmg = tpl.damage * (st.damageMult || 1) * (sidearm ? (st.rangedDamageMult || 1) * (st.sidearmDamage || 1) : (st.weaponDamage[a.weapon] || 1));
     if (st.elementBonuses && st.elementBonuses[el]) dmg *= st.elementBonuses[el];
     let burnFromBuff = false;
     for (const b of this.buffs) { if (b.damagePct) dmg *= 1 + b.damagePct / 100; if (b.status === 'burn') burnFromBuff = true; }
     if (this.empower && !ranged) { dmg *= 1 + this.empower.damagePct / 100; this.empower = null; }
     const hit = { ...tpl, damage: Math.max(1, Math.round(dmg)), poiseDamage: (tpl.poiseDamage || 0) * (st.poiseDamageMult || 1), cameraKick: tpl.cameraKick ?? def.cameraKick,
-      tags: [...(tpl.tags || []), def.kind, ...(ranged ? ['projectile'] : [])], attackKind: def.kind, finisher: def.kind === 'light' && !def.next };
-    const cc = ranged ? st.sidearmCrit : st.critChance; if (cc != null) hit.critChance = cc;
+      tags: [...(tpl.tags || []), def.kind, ...(ranged ? ['projectile'] : [])], attackKind: def.kind, finisher: def.kind === 'light' && !def.next, gun: ranged && !sidearm };
+    if (!ranged) hit.closePoise = 1.3; // melee stays worth it: +30% poise damage within close range (see world)
+    const cc = sidearm ? st.sidearmCrit : st.critChance; if (cc != null) hit.critChance = cc;
     if (st.critDamage != null) hit.critMult = st.critDamage;
     if (st.vsStatus) hit.vsStatus = st.vsStatus;
     let status = tpl.status ? { ...tpl.status } : null;
@@ -348,7 +405,7 @@ export class Player {
     info.target = target; info.pos = target.pos; info.hit = null; info.statusId = null; info.result = res;
     if (kind === 'light') { this.procs.trigger('light_hit', info); if (hit.finisher && !box._finisherFired) { box._finisherFired = true; this.procs.trigger('light_finisher', info); } }
     if (kind === 'heavy') this.procs.trigger('heavy_hit', info);
-    if (kind === 'ranged') this.procs.trigger('ranged_hit', info);
+    if (kind === 'ranged' || hit.gun) this.procs.trigger('ranged_hit', info);
     if (res.crit) this.procs.trigger('crit', info);
     if (hit.status && !res.blocked) { info.statusId = hit.status.id; this.procs.trigger('status_apply', info); }
     if (res.killed) {
@@ -390,7 +447,7 @@ export class Player {
     if (this.dashCharges === this.maxDashCharges) this.dashRecharge = D.recharge;
     this.dashCharges--;
     this.facing = Math.atan2(dx, dz);
-    this.dash = { t: 0, dx, dz }; this.atk = null; this.charge = null; this.heal = null; this.hurt = null;
+    this.dash = { t: 0, dx, dz, x0: this.pos.x, z0: this.pos.z, perfect: false }; this.atk = null; this.charge = null; this.heal = null; this.hurt = null; this.reload = null;
     this._setState('dash');
     const dist = this.world.collision.raycast ? Math.min(D.distance, this.world.collision.raycast(this.pos.x, this.pos.z, dx, dz, D.distance) ) : D.distance;
     this.procs.trigger('dash', { pos: { x: this.pos.x, z: this.pos.z } });
@@ -410,7 +467,10 @@ export class Player {
       // exit with running momentum in the dash direction if still steering
       const has = Math.hypot(this.moveIn.x, this.moveIn.z) > 0.2;
       this.moveVel.set(ds.dx * this.maxSpeed * (has ? 1 : 0.25), 0, ds.dz * this.maxSpeed * (has ? 1 : 0.25));
-      this.events?.emit('dash:end', { entity: this }); this.procs.trigger('dash_end', { pos: this.pos });
+      // G1-13: dashing straight into a wall must not waste a charge
+      const moved = Math.hypot(this.pos.x - ds.x0, this.pos.z - ds.z0);
+      if (moved < 1.2 && this.dashCharges < this.maxDashCharges) { this.dashCharges++; this.events?.emit('dash:refund', { entity: this, moved }); }
+      this.events?.emit('dash:end', { entity: this, moved }); this.procs.trigger('dash_end', { pos: this.pos });
       this._setState('move');
     }
   }
@@ -446,7 +506,7 @@ export class Player {
     this.invulnT = this.T.hurtInvuln;
     if (!r.killed && (r.staggered || (hit.poiseDamage || 0) > 0)) {
       this.hurt = { t: 0, dur: r.staggered ? this.T.staggerStun : this.T.hurtStun, staggered: r.staggered };
-      this.atk = null; this.charge = null; this.heal = null; this.dash = null;
+      this.atk = null; this.charge = null; this.heal = null; this.dash = null; this.reload = null;
       this._setState('hurt');
     }
     return r;
@@ -457,16 +517,37 @@ export class Player {
     this._locomote(dt, 0);
     if (h.t >= h.dur) { this.hurt = null; this._setState('move'); }
   }
+  _tickReload(dt, first = false) {
+    const r = this.reload; if (!r) { this._setState('move'); return; }
+    // reload is dash-cancellable at any frame (progress is lost); swap also cancels
+    if (!first && this._tryActions(CTX_DASH_ONLY)) { this.events?.emit('reload:cancel', { entity: this, weapon: r.weapon }); this._runCurrent(dt); return; }
+    if (!first && this._has('swap')) { this._consume('swap'); this.reload = null; this._setState('move'); this._swap(); return; }
+    // active reload: attack / reload / interact during the reload is the timing press
+    if (!r.forced || this.weapon.heat) for (const act of ['attack', 'reload', 'interact']) if (this._has(act)) { this._consume(act); const res = reloadPress(this); if (res === 'perfect') { this._locomote(dt, 1); return; } break; }
+    r.f++;
+    this._locomote(dt, 0.8);
+    if (this.aimSource !== 'move' && this.aimSource !== 'facing') this._turnToward(this.aimDir.x, this.aimDir.z, 30, dt);
+    if (r.f >= r.frames) finishReload(this, false);
+  }
+  /** Invulnerable overlap with a live enemy attack (dash i-frames) → perfect dodge payoff, once per dash. */
+  _onEvade(p) {
+    if (this.state !== 'dash' || !this.dash || this.dash.perfect || this._perfectDodgeCd > 0) return;
+    this.dash.perfect = true; this._perfectDodgeCd = 0.5;
+    this.events?.emit('player:perfectDash', { entity: this, source: p.source || p.attacker || null });
+    this.ctx.gfx?.screenFlash?.(0x3fe3ff, 0.12);
+    if (!this.ctx.settings?.get?.('reducedMotion')) this.world.requestSlowmo?.(0.4, 0.25);
+    this.procs.trigger('perfect_dash', { pos: this.pos });
+  }
   onDeath() { this._setState('dead'); this.deathT = 0; this.atk = null; this.charge = null; this.dash = null; this.heal = null; this.invulnerable = true; }
 
   /** Lab / respawn helper. */
   reset(x = 0, z = 0) {
     this.hp = this.maxHp; this.alive = true; this.poise = this.maxPoise; this.statuses.clear(); this.pos.set(x, 0, z); this.moveVel.set(0, 0, 0); this.vel.set(0, 0, 0); this.knock.set(0, 0, 0);
-    this.state = 'move'; this.atk = this.charge = this.dash = this.heal = this.hurt = null; this.flasks = this.flaskMax; this.ammo = SIDEARM.ammo.max; this.dashCharges = this.maxDashCharges; this.buffs.length = 0; this.shield = 0; this.ward = null; this.empower = null; this.invulnT = 0; this.deathT = 0; this.specialCd = {};
+    this.state = 'move'; this.atk = this.charge = this.dash = this.heal = this.hurt = null; this.flasks = this.flaskMax; this.ammo = SIDEARM.ammo.max; this.dashCharges = this.maxDashCharges; this.buffs.length = 0; this.shield = 0; this.ward = null; this.empower = null; this.invulnT = 0; this.deathT = 0; this.specialCd = {}; this.gunStates = {}; this.reload = null;
   }
   _swap() {
     if (this.loadout.length < 2) return;
-    this.weaponIndex = (this.weaponIndex + 1) % this.loadout.length; this.comboNext = null; this._equipModel();
+    this.weaponIndex = (this.weaponIndex + 1) % this.loadout.length; this.comboNext = null; this.reload = null; this._equipModel();
     this.events?.emit('weapon:swap', { entity: this, weapon: this.weaponId });
   }
   setWeapon(id) { const i = this.loadout.indexOf(id); if (i >= 0 && i !== this.weaponIndex) { this.weaponIndex = i; this._equipModel(); this.events?.emit('weapon:swap', { entity: this, weapon: id }); } }
@@ -489,7 +570,8 @@ export class Player {
     const a = this._action;
     if (this.state === 'attack' && this.atk) {
       const d = this.atk.def, tot = this.atk.total, tr = d.tRange || [0, 1], k = tr[1] - tr[0];
-      a.name = d.anim; a.id = d.id; a.kind = d.kind; a.weapon = this.atk.weapon; a.swing = d.swing || null;
+      a.name = this.isGun && !String(d.anim).startsWith('gun_') ? 'gun_fire' : d.anim; a.id = d.id; a.kind = d.kind; a.weapon = this.atk.weapon; a.swing = d.swing || null;
+      if (d.sustain && this.atk.f === d.frames.windup + (d.sustain.at || 0) && !this.atk.beamEnded) { a.t = 0.2; a.phase = 'active'; a.bounds[0] = 0.1; a.bounds[1] = 0.25; a.charge = 0; return a; }
       a.t = tr[0] + k * Math.min(1, this.atk.f / tot);
       a.phase = this.atk.phase || 'windup';
       a.bounds[0] = tr[0] + k * (d.frames.windup / tot); a.bounds[1] = tr[0] + k * ((d.frames.windup + d.frames.active) / tot);
@@ -501,7 +583,13 @@ export class Player {
       a.t = C.tCharge[0] + (C.tCharge[1] - C.tCharge[0]) * Math.min(1, this.charge.t / top) * 0.999;
       a.phase = 'windup'; a.charge = this.charge.level; a.bounds[0] = C.tCharge[1]; a.bounds[1] = C.tCharge[1] + 0.12; return a;
     }
-    if (this.state === 'heal' && this.heal) { a.name = 'heal'; a.id = 'heal'; a.kind = 'heal'; a.t = Math.min(1, this.heal.t / this.T.flask.duration); a.phase = this.heal.applied ? 'recover' : 'windup'; a.swing = null; return a; }
+    if (this.state === 'reload' && this.reload) {
+      const r = this.reload; a.name = 'gun_reload'; a.id = r.kind === 'vent' ? 'vent' : 'reload'; a.kind = 'reload'; a.weapon = r.weapon; a.swing = null; a.charge = 0;
+      a.t = Math.min(1, r.f / r.frames); a.phase = r.f < r.perfect[0] ? 'windup' : r.f <= r.perfect[1] ? 'active' : 'recover';
+      a.bounds[0] = r.perfect[0] / r.frames; a.bounds[1] = r.perfect[1] / r.frames; return a;
+    }
+    if (this.state === 'heal' && this.heal) { a.name = this.isGun ? 'gun_aim' : 'heal'; a.id = 'heal'; a.kind = 'heal'; a.t = Math.min(1, this.heal.t / this.T.flask.duration); a.phase = this.heal.applied ? 'recover' : 'windup'; a.swing = null; return a; }
+    if (this.isGun && this.alive && this.state !== 'dash') { a.name = 'gun_aim'; a.id = 'aim'; a.kind = 'aim'; a.weapon = this.weaponId; a.t = 0; a.phase = 'windup'; a.swing = null; a.charge = 0; a.bounds[0] = 0.1; a.bounds[1] = 0.25; return a; }
     return null;
   }
   dispose() { this._unsub.forEach((f) => f()); this._unsub.length = 0; if (this.weaponModel && !this.weaponModel.userData.sharedGeometry) disposeObject(this.weaponModel); this.rig.dispose?.(); }

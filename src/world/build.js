@@ -130,7 +130,7 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
   const P = layout.planet;
   const accentMat = (P === 'varn' ? M.gold : P === 'ilyth' ? M.bone : M.metal) || M.metal;
   const wallMat = (P === 'varn' ? M.voidStone : M.wall) || M.wall; // varn: dark polished void-stone, distinct from the floor stone
-  const runeMat = getRuneMat(layout.planet, theme); const guideMat = getGuideMat(layout.planet, theme);
+  const runeMat = getRuneMat(layout.planet, theme); const guideMat = M.guide || getGuideMat(layout.planet, theme);
   const dressedRoom = (rid) => { const ty = layout.rooms[rid]?.type; return ty && ty !== 'corridor' && ty !== 'secret'; };
 
   const walkOrPit = (t) => isWalkableTile(t) || t === T.PIT || t === T.PILLAR;
@@ -186,10 +186,10 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
       }
       const tall = openS; const h = tall ? NORTH_WALL_H : WALL_H;
       pushInst(rid, tall ? 'wallN' : 'wall', tall ? G.wallN : G.wall, wallMat, mat4(cx, (h - 0.24) / 2, cz)); pushInst(rid, tall ? 'copeN' : 'cope', G.cope, M.coping, mat4(cx, h - 0.12, cz));
-      const dressed = dressedRoom(rid);
+      const dressed = dressedRoom(rid) && !kit?.wallFace; // D's wallFace dresses runs below when available
       if (openS) { // backdrop face (south face, seen by the camera): plinth, carved panels, rune strips, pilasters, lit top trim
         const zf = cz + 1;
-        pushInst(rid, 'plinth', G.plinth, M.coping, mat4(cx, 0.17, zf + 0.17), { cast: false });
+        if (!kit?.wallFace) pushInst(rid, 'plinth', G.plinth, M.coping, mat4(cx, 0.17, zf + 0.17), { cast: false });
         if (dressed) {
           if (x % 2 === 1) { pushInst(rid, 'panel', G.panel, M.carved || wallMat, mat4(cx, 1.75, zf + 0.06), { cast: false }); if (x % 4 === 1) pushInst(rid, 'rune', G.runeStrip, runeMat, mat4(cx, 1.75, zf + 0.14), { cast: false, receive: false }); }
           if (x % 2 === 0 && walkOrPit(tileAt(x - 1, y + 1)) && tileAt(x - 1, y) === T.WALL) {
@@ -202,7 +202,7 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
         }
       }
       for (const [open, dx] of [[openE, 1], [openW, -1]]) { // side faces
-        if (!open || openS) continue; const xf = cx + dx;
+        if (!open || openS || kit?.wallFace) continue; const xf = cx + dx;
         pushInst(rid, 'plinth', G.plinth, M.coping, mat4(xf + dx * 0.17, 0.17, cz, PI / 2), { cast: false });
         if (!dressed) continue;
         if (y % 2 === 0 && walkOrPit(tileAt(x + dx, y - 1)) && tileAt(x, y - 1) === T.WALL) {
@@ -295,10 +295,24 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
     }
   }
 
+  // D's wall-face dressing on straight wall runs (camera-facing backdrops + side walls)
+  if (kit?.wallFace) {
+    const isFaceWall = (x, y, ox, oy) => { if (tileAt(x, y) !== T.WALL || !walkOrPit(tileAt(x + ox, y + oy))) return false; const rid = cellRoom[at(x, y)]; return rid >= 0 && dressedRoom(rid) && !(oy === 0 && walkOrPit(tileAt(x, y + 1))) && !(ox === 0 && oy === 1 && walkOrPit(tileAt(x, y - 1))); };
+    const emitRun = (cells, ox, oy) => {
+      const rid = cellRoom[at(cells[0][0], cells[0][1])]; const n = cells.length; if (n < 1) return;
+      const fx = oy ? ((cells[0][0] + cells[n - 1][0]) / 2) * CELL + 1 : cells[0][0] * CELL + 1 + ox, fz = oy ? cells[0][1] * CELL + 1 + oy : ((cells[0][1] + cells[n - 1][1]) / 2) * CELL + 1;
+      const h = oy === 1 ? NORTH_WALL_H : WALL_H;
+      const wf = kit.wallFace(theme, rng, { length: n * CELL, height: h - 0.3, trim: true }); wf.position.set(fx, 0, fz); wf.rotation.y = oy === 1 ? 0 : ox === 1 ? PI / 2 : -PI / 2;
+      staticGroups[rid].add(wf);
+    };
+    for (let y = 0; y < H; y++) { let run = []; for (let x = 0; x <= W; x++) { const f = x < W && isFaceWall(x, y, 0, 1); if (f && (!run.length || cellRoom[at(x, y)] === cellRoom[at(run[0][0], y)])) run.push([x, y]); else { if (run.length) emitRun(run, 0, 1); run = f ? [[x, y]] : []; } } }
+    for (const ox of [1, -1]) for (let x = 0; x < W; x++) { let run = []; for (let y = 0; y <= H; y++) { const f = y < H && isFaceWall(x, y, ox, 0); if (f && (!run.length || cellRoom[at(x, y)] === cellRoom[at(x, run[0][1])])) run.push([x, y]); else { if (run.length) emitRun(run, ox, 0); run = f ? [[x, y]] : []; } } }
+  }
+
   // wall banners on the backdrop walls of designed rooms
   if (kit?.banner) for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) {
     const rid = cellRoom[at(x, y)]; if (rid < 0 || tiles[at(x, y)] !== T.WALL || !walkOrPit(tileAt(x, y + 1)) || walkOrPit(tileAt(x, y - 1))) continue;
-    const rt = layout.rooms[rid].type; if (rt === 'corridor' || rt === 'secret') continue;
+    const rt = layout.rooms[rid].type; if (rt === 'corridor' || rt === 'secret' || (kit.wallFace && rt !== 'boss' && rt !== 'shrine')) continue;
     if ((x % 4 !== 3) || reserved.has(keyOf(x, y + 1)) && layout.rooms[rid].doors.some((d) => d.cells.some(([cx2, cy2]) => Math.abs(cx2 - x) <= 1 && Math.abs(cy2 - y) <= 1))) continue;
     const b = kit.banner(theme, rng, { height: rt === 'boss' ? 3.2 : 2.4, width: 1.1, top: rt === 'boss' ? 4.1 : 3.7 }); b.position.set(x * CELL + 1, 0, y * CELL + 2.1); staticGroups[rid].add(b);
   }
@@ -383,7 +397,10 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
     ruins.push(mat4(x * CELL + 1 + (h % 5) * 0.3, -17 - (h % 9) * 0.9 - 2.5, y * CELL + 1, (h % 4) * 0.4).clone());
   }
   if (ruins.length) { const im = new THREE.InstancedMesh(ruinGeo, M.wallDeep || M.wall, ruins.length); ruins.forEach((m2, i) => im.setMatrixAt(i, m2)); im.computeBoundingSphere(); im.name = 'ruins'; im.castShadow = false; depthGroup.add(im); }
-  if (art.atmosphere?.hazeCard && theme && M.haze) {
+  let atmo = null;
+  if (art.atmosphere?.createAtmosphere && theme) {
+    atmo = art.atmosphere.createAtmosphere(theme, rng.fork('atmo'), { bounds: { minX: -10, maxX: W * CELL + 10, minZ: -10, maxZ: H * CELL + 10 }, particles: false, tick: false }); depthGroup.add(atmo.group);
+  } else if (art.atmosphere?.hazeCard && theme && M.haze) {
     const hz = art.atmosphere.hazeCard(theme, M, W, -5, H, W * CELL + 80, H * CELL + 80, (theme.hazeIntensity ?? 0.3) * 1.2); hz.position.set(W, -5, H); depthGroup.add(hz);
   }
   const landmarkFn = art.landmarks && theme ? (art.landmarks[theme.landmark] || Object.values(art.landmarks)[0]) : null;
@@ -466,7 +483,7 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
   const pool = new LightPool(lightRoot, lightAnchors, { size: art.lightPoolSize ?? 6 });
 
   // ── per-frame ──
-  let time = 0; const cullDist = art.cullDistance ?? 30;
+  let time = 0; const cullDist = art.cullDistance ?? 26;
   function distToBounds(b, x, z) { const dx = Math.max(b.minX - x, 0, x - b.maxX), dz = Math.max(b.minZ - z, 0, z - b.maxZ); return Math.hypot(dx, dz); }
   function update(dt, px, pz) {
     time += dt;
@@ -501,7 +518,7 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
     group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.geometry.userData?.shared) ownedGeos.add(o.geometry); if (o.material && M._owned) { /* fallback materials disposed below */ } });
     for (const g of ownedGeos) g.dispose();
     if (M._owned) for (const m of Object.values(M)) m?.dispose?.();
-    for (const m of fxMats) m.dispose(); fxMats.clear();
+    for (const m of fxMats) m.dispose(); fxMats.clear(); atmo?.dispose?.();
     group.removeFromParent();
   }
   return { group, collision, rooms, roomBounds: layout.rooms.map((r) => r.bounds), doors, breakables, interactables, lights: pool, lightAnchors, occluders: [], update, setRoomLocked, unlockBossDoors, breakWall, activateReward, dispose };
@@ -512,8 +529,8 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
 // ─────────────────────────────────────────────────────────────────────────────── piece builders (fallback-friendly)
 const fxMats = new Set();
 const RUNE = { kharon: 0xff6a14, ilyth: 0x46e8ff, varn: 0xffc060 }, GUIDE = { kharon: 0xff7a1a, ilyth: 0x3fe3ff, varn: 0xff3a6a };
-function getRuneMat(planet, theme) { const m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(theme?.palette?.rune || RUNE[planet] || 0xff6a14), emissiveIntensity: 0.9, roughness: 0.6 }); m.name = 'dungeonRune'; fxMats.add(m); return m; }
-function getGuideMat(planet, theme) { const m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(theme?.palette?.rim || GUIDE[planet] || 0xff7a1a), emissiveIntensity: 2.6, roughness: 0.6 }); m.name = 'dungeonGuide'; fxMats.add(m); return m; }
+function getRuneMat(planet, theme) { const m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(theme?.palette?.rune || RUNE[planet] || 0xff6a14), emissiveIntensity: 0.6, roughness: 0.6 }); m.name = 'dungeonRune'; fxMats.add(m); return m; }
+function getGuideMat(planet, theme) { const m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(theme?.palette?.rim || GUIDE[planet] || 0xff7a1a), emissiveIntensity: 1.3, roughness: 0.6 }); m.name = 'dungeonGuide'; fxMats.add(m); return m; }
 function barrierMaterial() { const m = new THREE.MeshBasicMaterial({ color: 0xd2243a, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }); fxMats.add(m); return m; }
 function makeGate(M, G, cham, alongX) {
   const g = new THREE.Group(); g.name = 'gate';

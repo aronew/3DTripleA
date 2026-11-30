@@ -102,6 +102,8 @@ describe('enemy behaviours (headless, deterministic)', () => {
     h.run(200, () => husk.atk?.phase === 'telegraph');
     expect(husk.atk?.phase).toBe('telegraph');
     husk.takeHit({ damage: 5, dir: { x: 0, z: 1 }, element: 'physical', poiseDamage: 1 });
+    expect(husk.state).toBe('attack'); // poise intact → no flinch from chip damage
+    husk.takeHit({ damage: 5, dir: { x: 0, z: 1 }, element: 'physical', poiseDamage: 25 });
     expect(husk.state).toBe('flinch'); expect(h.log.some((l) => l.type === 'telegraph:cancel' && l.p.entity === husk)).toBe(true);
     const brute = h.spawn('brute', 5, 0); brute.pos.set(1.5, 0, 0);
     h.run(300, () => brute.atk?.phase === 'telegraph');
@@ -119,6 +121,68 @@ describe('enemy behaviours (headless, deterministic)', () => {
   it('shock slows movement', () => {
     const run = (shock) => { const h = createHarness({ map: openArena(40, 40), seed: 1, playerAt: [0, 15] }); const e = h.spawn('husk', 0, -15); if (shock) e.statuses.set('shock', { id: 'shock', stacks: 5, t: 99, tick: 0 }); h.run(90); return e.pos.z + 15; };
     expect(run(true)).toBeLessThan(run(false) * 0.8);
+  });
+});
+
+describe('round 2: poise flinch, commit window, gap closers, mirror, evade', () => {
+  it('rapid-fire hits cannot stunlock: flinch immunity after a poise break lets the husk attack', () => {
+    const h = createHarness({ map: openArena(24, 24), seed: 2 });
+    const e = h.spawn('husk', 0, 2.5); let flinches = 0, prev = e.state, telegraphs = 0;
+    h.events.on('telegraph', (p) => { if (p.entity === e) telegraphs++; });
+    for (let i = 0; i < 600; i++) { // 10 shots/s, 4 poise each (sidearm-like)
+      if (i % 6 === 0 && e.alive) e.takeHit({ damage: 0.0001, dir: { x: 0, z: 1 }, element: 'arc', poiseDamage: 4, tags: ['projectile'] });
+      h.step(); if (e.state === 'flinch' && prev !== 'flinch') flinches++; prev = e.state;
+    }
+    expect(flinches).toBeGreaterThan(0); expect(flinches).toBeLessThan(10); expect(telegraphs).toBeGreaterThan(1);
+    expect(h.hitsOnPlayer().length).toBeGreaterThan(0);
+  });
+  it('commit window: the last 0.25 s of a telegraph cannot be interrupted', () => {
+    const h = createHarness({ map: openArena(20, 20), seed: 1 });
+    const e = h.spawn('husk', 0, 1.8);
+    h.run(300, () => e.atk?.phase === 'telegraph' && e.atk.tele - e.atk.t < 0.2);
+    e.takeHit({ damage: 5, dir: { x: 0, z: 1 }, element: 'physical', poiseDamage: 99, knockback: 8 });
+    expect(e.state).toBe('attack');
+  });
+  it('husk leap closes the gap onto the target position with a ≥0.45 s landing circle', () => {
+    const h = createHarness({ map: openArena(26, 26), seed: 4 });
+    const e = h.spawn('husk', 0, 6.5);
+    h.run(400, () => e.atk?.def.id === 'leap' && e.atk.phase === 'recover');
+    const tg = h.log.find((l) => l.type === 'telegraph' && l.p.attackId === 'leap');
+    expect(tg).toBeTruthy(); expect(tg.p.duration).toBeGreaterThanOrEqual(0.45); expect(dist(e, h.player)).toBeLessThan(2.2);
+    expect(h.hitsOnPlayer().some((x) => x.p.hit.tags[2] === 'leap')).toBe(true);
+  });
+  it('spitter mortar punishes standing still but is dodged by moving', () => {
+    const still = createHarness({ map: openArena(34, 34), seed: 6 }); const a = still.spawn('warden_spitter', 0, -9); a.cooldowns.orb = a.cooldowns.fan = 99;
+    still.run(600); expect(still.hitsOnPlayer().some((x) => x.p.hit.tags[2] === 'mortar')).toBe(true);
+    const mover = createHarness({ map: openArena(34, 34), seed: 6 }); const b = mover.spawn('warden_spitter', 0, -9); b.cooldowns.orb = b.cooldowns.fan = 99;
+    mover.player.script = (t, p) => p.vel.set(Math.sin(t * 0.8) * 4, 0, 0);
+    mover.run(600); expect(mover.hitsOnPlayer().some((x) => x.p.hit.tags[2] === 'mortar')).toBe(false);
+  });
+  it('mirror acolyte blocks frontal projectiles, charges, and answers with a telegraphed burst; melee from behind works', () => {
+    const h = createHarness({ map: openArena(24, 24), seed: 3 });
+    const e = h.spawn('mirror_acolyte', 0, -6); h.run(60); e.facing = 0; // facing +Z toward the player
+    const r = e.takeHit({ damage: 30, dir: { x: 0, z: -1 }, element: 'arc', poiseDamage: 5, tags: ['projectile'] });
+    expect(r.blocked).toBe(true); expect(r.damage).toBe(0); expect(e.mirrorCharge).toBe(1);
+    e.takeHit({ damage: 30, dir: { x: 0, z: -1 }, element: 'arc', tags: ['projectile'] }); e.takeHit({ damage: 30, dir: { x: 0, z: -1 }, element: 'arc', tags: ['projectile'] });
+    const back = e.takeHit({ damage: 30, dir: { x: 0, z: 1 }, element: 'physical', tags: ['light'] }); expect(back.damage).toBeGreaterThan(20);
+    h.run(400, () => h.log.some((l) => l.type === 'telegraph' && l.p.attackId === 'mirror_burst'));
+    expect(h.log.some((l) => l.type === 'telegraph' && l.p.attackId === 'mirror_burst' && l.p.duration >= 0.6)).toBe(true);
+  });
+  it('emits evade once per hitbox when the target is invulnerable inside it (and takes no damage)', () => {
+    const h = createHarness({ map: openArena(20, 20), seed: 1 });
+    const e = h.spawn('husk', 0, 1.8); let evades = 0; h.events.on('evade', (p) => { if (p.target === h.player) evades++; });
+    h.run(300, () => e.atk?.phase === 'telegraph' && e.atk.tele - e.atk.t < 0.05);
+    h.player.invulnerable = true; h.run(12); h.player.invulnerable = false;
+    expect(evades).toBe(1); expect(h.hitsOnPlayer().length).toBe(0);
+  });
+  it('brute charge keeps a lane telegraph visible while travelling; pound wave is narrow and fast', () => {
+    const h = createHarness({ map: openArena(30, 30), seed: 4, godMode: true }); const e = h.spawn('brute', 0, -9); e.cooldowns.pound = 99;
+    h.run(600, () => e.atk?.def.id === 'charge' && e.atk.phase === 'active');
+    h.run(3); expect(h.sys.telegraphs.some((t) => t.owner === e && t.attackId === 'charge_lane')).toBe(true);
+    const w = ENEMY_DEFS.brute.attacks.find((a) => a.id === 'pound').wave; expect(w.time).toBeLessThanOrEqual(0.25); expect(w.band).toBeLessThanOrEqual(0.6);
+  });
+  it('melee token cap rises to 3 from depth 1', () => {
+    const h = createHarness({ map: openArena(20, 20) }); h.sys.setIntensity(0, 1); expect(h.sys.tokens.caps.melee.max).toBe(3);
   });
 });
 

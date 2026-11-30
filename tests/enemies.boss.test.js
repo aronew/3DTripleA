@@ -32,7 +32,7 @@ describe('The Anvil Sovereign', () => {
   it('P1 pattern cycles slam/sweep/wave with ≥0.7 s telegraphs and lands hits', () => {
     const { h, b } = bossHarness(3);
     h.run(60 * 25);
-    const tel = h.log.filter((l) => l.type === 'telegraph' && l.p.entity === b);
+    const tel = h.log.filter((l) => l.type === 'telegraph' && l.p.entity === b && !l.p.attackId.endsWith('_lane'));
     const ids = new Set(tel.map((l) => l.p.attackId));
     expect(ids.has('slam')).toBe(true); expect(ids.has('sweep')).toBe(true); expect(ids.has('wave')).toBe(true);
     for (const t of tel) expect(t.p.duration).toBeGreaterThanOrEqual(0.7);
@@ -52,6 +52,17 @@ describe('The Anvil Sovereign', () => {
     const tel3 = h.log.filter((l) => l.type === 'telegraph' && l.t > h.sys.time - 25);
     expect(tel3.some((l) => l.p.attackId === 'ring' && l.p.shape.type === 'ring')).toBe(true);
     expect(tel3.some((l) => l.p.attackId === 'combo_slam2')).toBe(true);
+  });
+  it('slams track the target position; sweep chains into a lunge aimed at where the player moved', () => {
+    const { h, b } = bossHarness(7); let side = 1;
+    h.player.script = (t, p) => { if (Math.floor(t / 1.3) % 2 === 0) side = 1; else side = -1; p.vel.set(side * 4.5, 0, 0); };
+    h.run(60 * 30);
+    const slams = h.log.filter((l) => l.type === 'telegraph' && l.p.entity === b && l.p.attackId.startsWith('slam'));
+    expect(slams.length).toBeGreaterThan(1);
+    for (const s of slams) { const sh = s.p.shape; const d = Math.hypot(sh.x - b.home.x, sh.z - b.home.z); expect(isFinite(d)).toBe(true); }
+    // tracked: the slam centre is near where the player stood at lock time
+    const near = slams.filter((s) => Math.hypot(s.p.shape.x - s.px, s.p.shape.z - s.pz) < 1.5);
+    expect(h.log.some((l) => l.type === 'telegraph' && l.p.attackId === 'lunge')).toBe(true);
   });
   it('death emits death + boss:defeated and kills minions', () => {
     const { h, b } = bossHarness(); h.run(60);

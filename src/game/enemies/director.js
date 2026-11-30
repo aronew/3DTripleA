@@ -1,13 +1,17 @@
 // EncounterDirector: budgeted wave composition, safe telegraphed spawns, escalation by depth / intensity.
 //   const dir = new EncounterDirector(world, { planet:1, depth:2, intensity:0.4, waves:3, area:{minX,minZ,maxX,maxZ} })
+// Depth convention: `depth` is 0-based (first floor = 0); dungeonScene passes depth0 = layout.depth − 1. Elite rooms
+// (room.type === 'elite' or opts.elite) always contain ≥ 1 elite-capable enemy (brute/sentinel/mirror_acolyte).
 //   dir.start(); ... dir.update(dt) is ticked by the EnemySystem; dir.done / 'encounter:clear' / 'room:clear' when finished.
 import { getEnemySystem } from './system.js';
+import { RNG, hashString } from '../../core/rng.js';
 import { ENEMY_DEFS, defsFor, COLORS } from './defs.js';
 
 export const DIRECTOR_DEFAULTS = {
   baseBudget: 5, budgetPerDepth: 1.6, budgetPerIntensity: 5,
   minSpawnDist: 6.5, maxSpawnDist: 15, spawnSpacing: 1.8, spawnTelegraph: 0.9, spawnStagger: 0.18,
-  nextWaveAlive: 0.3, // next wave when alive ≤ 30% of the current wave (rounded down, ≥1)…
+  nextWaveAlive: 0.3, // next wave when alive ≤ 30% of the current wave (rounded down, ≥1) for ≥ restBeat s…
+  restBeat: 2.0,
   waveTimeout: 28,    // …or after this long
   maxAlive: 14, maxRangedFrac: 0.5,
 };
@@ -16,10 +20,12 @@ export class EncounterDirector {
   constructor(world, o = {}) {
     this.world = world; this.sys = getEnemySystem(world); this.o = { ...DIRECTOR_DEFAULTS, ...o };
     this.planet = o.planet ?? 1; this.depth = o.depth ?? 0; this.intensity = o.intensity ?? 0;
-    this.rng = o.rng || this.sys.rng.fork('director:' + (o.seed ?? this.depth));
+    // seed-stable compositions: independent of prior play (G1-11)
+    this.rng = o.rng || new RNG(hashString(`director:${o.seed ?? 'x'}:${o.room?.id ?? ''}:${this.depth}`));
+    this.elite = !!(o.elite || o.tier === 'elite' || o.room?.type === 'elite');
     this.waveCount = o.waves ?? Math.min(3, 1 + Math.floor(this.depth / 3) + (this.intensity > 0.6 ? 1 : 0));
     this.area = o.area || null; this.room = o.room || null; this.fixedWaves = o.compositions || null;
-    this.wave = 0; this.waveT = 0; this.members = new Set(); this.pendingSet = new Set(); this.waveSize = 1; this.started = false; this.done = false; this.log = [];
+    this.wave = 0; this.waveT = 0; this.members = new Set(); this.pendingSet = new Set(); this.waveSize = 1; this.lowT = 0; this.started = false; this.done = false; this.log = [];
   }
   /** Budget for a wave (escalates by depth, intensity and wave index). */
   budget(waveIdx = this.wave) { const o = this.o; return o.baseBudget + this.depth * o.budgetPerDepth + this.intensity * o.budgetPerIntensity + waveIdx * 1.5; }
@@ -29,20 +35,24 @@ export class EncounterDirector {
     const out = []; const counts = {}; let left = budget; let ranged = 0; let guard = 0;
     // anchor: first wave always leads with melee fodder so the player reads the room
     const anchor = pool.find((d) => d.type === 'husk') || pool[0];
+    if (this.elite && waveIdx === 0) { // guaranteed elite (brute allowed in elite rooms even below its minDepth)
+      const elites = defsFor(this.planet, 99).filter((d) => d.elite && d.cost <= budget); const e = elites.length ? this.rng.weighted(elites, (d) => weightFor(d, this.depth, this.intensity)) : null;
+      if (e) { out.push({ type: e.type }); counts[e.type] = 1; left -= e.cost; }
+    }
     while (left >= 0.5 && guard++ < 64 && out.length < this.o.maxAlive) {
       const cands = pool.filter((d) => d.cost <= left + 1e-6 && (counts[d.type] || 0) < (d.maxPerWave ?? 99)
         && !(d.role === 'ranged' && (ranged + 1) / (out.length + 1) > this.o.maxRangedFrac && out.length >= 2));
       if (!cands.length) break;
-      const pick = out.length === 0 && waveIdx === 0 ? anchor : this.rng.weighted(cands, (d) => weightFor(d, this.depth, this.intensity));
+      const pick = out.length === 0 && waveIdx === 0 && !this.elite ? anchor : this.rng.weighted(cands, (d) => weightFor(d, this.depth, this.intensity));
       if (pick.cost > left + 1e-6) break;
       out.push({ type: pick.type }); counts[pick.type] = (counts[pick.type] || 0) + 1; left -= pick.cost; if (pick.role === 'ranged') ranged++;
-      if (pick.type === 'swarmling' && left >= 0.5) { out.push({ type: 'swarmling' }); counts.swarmling++; left -= 0.5; } // swarmlings come in pairs
+      if (pick.type === 'swarmling' && left >= 0.5 && counts.swarmling < (pick.maxPerWave ?? 4)) { out.push({ type: 'swarmling' }); counts.swarmling++; left -= 0.5; } // swarmlings come in pairs
     }
     return out;
   }
   start() {
     if (this.started) return this; this.started = true; if (!this.sys.directors.includes(this)) this.sys.directors.push(this);
-    this.sys.setIntensity(this.intensity); this.sys.depth = this.depth; this.spawnWave(); return this;
+    this.sys.setIntensity(this.intensity, this.depth); this.spawnWave(); return this;
   }
   spawnWave() {
     const comp = this.fixedWaves?.[this.wave] ?? this.compose(this.budget(), this.wave);
@@ -87,7 +97,8 @@ export class EncounterDirector {
     this.waveT += dt; const alive = this.aliveCount();
     if (this.wave < this.waveCount) {
       const threshold = Math.max(1, Math.floor(this.waveSize * this.o.nextWaveAlive));
-      if ((alive <= threshold && this.waveT > 2.5) || alive === 0 || this.waveT > this.o.waveTimeout) this.spawnWave();
+      if (alive <= threshold) this.lowT += dt; else this.lowT = 0;
+      if (this.lowT >= this.o.restBeat || this.waveT > this.o.waveTimeout) { this.lowT = 0; this.spawnWave(); }
     } else if (alive === 0) {
       this.done = true; this.sys.emit('encounter:clear', { director: this, room: this.room });
       if (this.room) this.sys.emit('room:clear', { room: this.room });
@@ -98,7 +109,7 @@ export class EncounterDirector {
 }
 
 function weightFor(d, depth, intensity) {
-  const base = { husk: 5, warden_spitter: 3, swarmling: 3, sentinel: 2, brute: 1.2 }[d.type] ?? 2;
-  return base * (d.role === 'heavy' ? 1 + depth * 0.2 + intensity : 1) * (d.role === 'swarm' ? 1 + intensity * 0.5 : 1);
+  const base = { husk: 5, warden_spitter: 3, swarmling: 2.5, sentinel: 2, brute: 1.2, mirror_acolyte: 1.5 }[d.type] ?? d.weightHint ?? 2;
+  return (base ?? 2) * (d.role === 'heavy' ? 1 + depth * 0.2 + intensity : 1) * (d.role === 'swarm' ? 1 + intensity * 0.5 : 1);
 }
 export { COLORS };
