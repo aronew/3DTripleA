@@ -9,10 +9,16 @@ const FX_KIND = { bolt: 'rifle', burst: 'rifle', shot: 'rifle', rail: 'rifle', p
 export const fxKind = (k) => FX_KIND[k] || 'rifle';
 const VISUAL = { bolt: 'player_bolt', burst: 'player_bolt', shot: 'player_bolt', rail: 'player_ember_bolt', pellets: 'player_slug', slug: 'player_slug', grenade: 'player_ember_bolt', well: 'void_orb' };
 
+// ── meta gun stats (src/meta README `gun` block) applied on top of the authored defs
+const gs = (p) => p.stats?.gun || {};
+export function magSize(p, w) { return w.ammo ? Math.max(1, Math.round(w.ammo.size * (gs(p).magSizeMult ?? 1))) : 0; }
+export function heatMax(p, w) { return w.heat ? w.heat.max * (gs(p).heatCapacityMult ?? 1) : 0; }
+const reloadMul = (p) => 1 / Math.max(0.25, gs(p).reloadSpeed ?? 1);
+
 /** Lazily created per-weapon gun state. */
 export function gunState(p, w) {
   let g = p.gunStates[w.id];
-  if (!g) { g = p.gunStates[w.id] = { mag: w.ammo?.size ?? 0, heat: 0, overheated: false, empowered: null }; }
+  if (!g) { g = p.gunStates[w.id] = { mag: magSize(p, w), heat: 0, overheated: false, empowered: null, empowerStatus: null }; }
   return g;
 }
 
@@ -41,12 +47,16 @@ export function fireShot(p, def, a, shot) {
   if (g && w.ammo && cost > 0) {
     if (g.mag <= 0) { p.events?.emit('gun:dry', { entity: p, weapon: w.id }); a.dry = true; return false; }
     g.mag = Math.max(0, g.mag - cost);
+    if (g.mag === 0) { a.lastRound = true; g.empowerStatusSpent = true; }
   }
   const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
   const mz = muzzle(p, shot.fwd ?? 0.8, shot.y ?? 1.25, {});
   const base = p._buildHit(shot.hit, def, a);
   if (g?.empowered) { base.damage = Math.round(base.damage * (1 + g.empowered.damagePct / 100)); base.tags.push('empowered'); if (g.empowered.shots !== undefined && --g.empowered.shots <= 0) g.empowered = null; }
-  const n = shot.pellets || 1, spread = shot.spread || 0;
+  if (g?.empowerStatus) { base.status = { ...g.empowerStatus }; if (g.empowerStatusSpent) { g.empowerStatus = null; g.empowerStatusSpent = false; } }
+  if (a.lastRound) { a.lastRound = false; p.procs.trigger('last_round', { hit: base, pos: p.pos }); p.events?.emit('gun:lastRound', { entity: p, weapon: w.id }); }
+  const n = (shot.pellets || 1) + (shot.kind === 'pellets' ? (gs(p).extraPellets | 0) : 0), spread = shot.spread || 0;
+  const pierce = (shot.pierce ?? 0) + ((shot.pierce ?? 0) < 50 && shot.kind !== 'grenade' && shot.kind !== 'well' ? (gs(p).extraPierce | 0) : 0);
   const onHit = p._onHitCb || (p._onHitCb = (t, r, box) => p._onHitConfirm(t, r, box));
   let range = shot.range;
   if (shot.toAim) range = Math.max(shot.minRange ?? 2, Math.min(shot.range, p.aimDist));
@@ -56,7 +66,7 @@ export function fireShot(p, def, a, shot) {
     const dx = Math.sin(ang), dz = Math.cos(ang);
     const pr = p.world.spawnProjectile({
       owner: p, team: 'player', kind: shot.kind, x: mz.x, z: mz.z, y: mz.y, dirX: dx, dirZ: dz, speed: shot.speed, radius: shot.radius,
-      range, pierce: shot.pierce ?? 0, wallRadius: shot.wallRadius, hit: n > 1 ? { ...base, tags: base.tags } : base, falloff: shot.falloff,
+      range, pierce, wallRadius: shot.wallRadius, hit: n > 1 ? { ...base, tags: base.tags } : base, falloff: shot.falloff,
       arc: shot.arc, explodeAtEnd: shot.explodeAtEnd, visual: VISUAL[shot.kind], onImpact: shot.explode || shot.well ? (proj, world) => impact(p, def, a, shot, proj, world) : null,
     });
     pr.attackId = def.id; pr.onHitEntity = onHit;
@@ -99,24 +109,25 @@ export function beamFrame(p, def, a) {
   const len = Math.max(0.5, Math.min(S.len, free - 0.6));
   const mz = muzzle(p, 0.6, 1.2, a._mz || (a._mz = {}));
   const to = a._bt || (a._bt = {}); to.x = p.pos.x + fx * (0.6 + len); to.y = 1.2; to.z = p.pos.z + fz * (0.6 + len);
-  p.events?.emit('gun:beam', { entity: p, weapon: a.weapon, from: mz, to, t: a.sustainF / 60, heat: g.heat / w.heat.max, ramp: rampMult(S, a) });
+  p.events?.emit('gun:beam', { entity: p, weapon: a.weapon, from: mz, to, t: a.sustainF / 60, heat: g.heat / heatMax(p, w), ramp: rampMult(S, a, p) });
   if ((a.sustainF - 1) % S.tick === 0) {
     a.beamTicks = (a.beamTicks || 0) + 1;
     const hit = p._buildHit(S.hit, def, a);
-    hit.damage = Math.max(1, Math.round(hit.damage * rampMult(S, a)));
+    hit.damage = Math.max(1, Math.round(hit.damage * rampMult(S, a, p)));
     if (g.empowered) hit.damage = Math.round(hit.damage * (1 + g.empowered.damagePct / 100));
     if (S.corrodeEvery && a.beamTicks % S.corrodeEvery === 0) hit.status = { id: 'corrode', stacks: 1 };
     p.world.spawnHitbox({ owner: p, team: 'player', shape: { type: 'capsule', len, radius: S.radius, fwd: 0.6 }, duration: 1 / 60, attackId: def.id, weapon: a.weapon, hit, onHit: p._onHitCb || (p._onHitCb = (t, r, box) => p._onHitConfirm(t, r, box)) });
     p.events?.emit('gun:fire', { entity: p, weapon: a.weapon, muzzle: mz, dir: { x: fx, y: 0, z: fz }, kind: 'beam', element: 'void', attackId: def.id, range: len, to: { x: to.x, y: to.y, z: to.z }, hit });
   }
-  if (g.heat >= w.heat.max) { g.heat = w.heat.max; overheat(p, w, g); endBeam(p, a); return false; }
+  if (g.heat >= heatMax(p, w)) { g.heat = heatMax(p, w); overheat(p, w, g); endBeam(p, a); return false; }
   return true;
 }
-function rampMult(S, a) { return 1 + (S.ramp.mult - 1) * Math.min(1, (a.sustainF || 0) / 60 / S.ramp.time); }
+function rampMult(S, a, p) { const top = 1 + (S.ramp.mult - 1) * (gs(p).beamRampMult ?? 1); return 1 + (top - 1) * Math.min(1, (a.sustainF || 0) / 60 / S.ramp.time); }
 function endBeam(p, a) { if (!a.beamEnded) { a.beamEnded = true; p.events?.emit('gun:beam:stop', { entity: p, weapon: a.weapon }); } }
 
 export function overheat(p, w, g) {
   g.overheated = true; p.events?.emit('gun:overheat', { entity: p, weapon: w.id });
+  p.procs?.trigger('overheat', { pos: p.pos });
   p.events?.emit('ui:toast', { text: 'Void Lance overheated' });
 }
 
@@ -131,34 +142,39 @@ export function coolGuns(p, dt) {
 }
 
 // ───────────────────────────────────────────── active reload / vent
-export function needsReload(p, w) { const g = gunState(p, w); return w.heat ? g.overheated || g.heat > 0 : g.mag < w.ammo.size; }
+export function needsReload(p, w) { const g = gunState(p, w); return w.heat ? g.overheated || g.heat > 0 : g.mag < magSize(p, w); }
 
 export function startReload(p, w, forced = false) {
   const g = gunState(p, w);
   const R = w.heat ? w.heat.vent : w.ammo;
-  const frames = w.heat ? (forced ? w.heat.overheatFrames : R.frames) : R.reloadFrames;
-  const perfect = w.heat ? R.perfect : R.perfect;
+  const k = reloadMul(p);
+  const frames = Math.max(6, Math.round((w.heat ? (forced ? w.heat.overheatFrames : R.frames) : R.reloadFrames) * k));
+  const perfect = [Math.round(R.perfect[0] * k), Math.max(Math.round(R.perfect[0] * k), Math.round(R.perfect[1] * k))];
   p.reload = { f: 0, frames, perfect, jammed: false, weapon: w.id, kind: w.heat ? 'vent' : 'mag', forced };
   p.atk = null; p.charge = null; p._setState('reload');
   p.events?.emit('reload:start', { entity: p, weapon: w.id, frames, perfect, kind: p.reload.kind, mag: g.mag });
   p.events?.emit('gun:reload', { entity: p, weapon: w.id, kind: p.reload.kind, frames });
+  if (w.heat && !forced) p.procs?.trigger('overheat', { pos: p.pos }); // manual vent also counts (README: "also fire on vent")
 }
 
 /** Active-reload input: returns 'perfect' | 'jam' | null. */
 export function reloadPress(p) {
   const r = p.reload; if (!r || r.jammed) return null;
   if (r.f >= r.perfect[0] && r.f <= r.perfect[1]) { finishReload(p, true); return 'perfect'; }
-  if (r.f < r.perfect[0]) { r.jammed = true; const w = p.weaponDef(r.weapon); r.frames += w.ammo?.jamFrames ?? 20; p.events?.emit('reload:jam', { entity: p, weapon: r.weapon }); return 'jam'; }
+  if (r.f < r.perfect[0]) { r.jammed = true; const w = p.weaponDef(r.weapon); r.frames += Math.round((w.ammo?.jamFrames ?? 20) * reloadMul(p)); p.events?.emit('reload:jam', { entity: p, weapon: r.weapon }); return 'jam'; }
   return null;
 }
 
 export function finishReload(p, perfect) {
   const r = p.reload; const w = p.weaponDef(r.weapon), g = gunState(p, w);
-  if (w.heat) { g.heat = 0; g.overheated = false; } else g.mag = w.ammo.size;
+  if (w.heat) { g.heat = 0; g.overheated = false; } else g.mag = magSize(p, w);
+  g.empowerStatus = null; g.empowerStatusSpent = false;
   if (perfect) {
     const B = w.ammo?.perfectBonus || w.heat?.perfectBonus || { damagePct: 20 };
-    g.empowered = w.heat ? { damagePct: B.damagePct, until: p.world.time + (B.frames || 300) / 60 } : { damagePct: B.damagePct, shots: w.ammo.size };
-    p.events?.emit('reload:perfect', { entity: p, weapon: w.id });
+    const pct = B.damagePct + (gs(p).perfectReloadDamagePct || 0);
+    g.empowered = w.heat ? { damagePct: pct, until: p.world.time + (B.frames || 300) / 60 } : { damagePct: pct, shots: magSize(p, w) };
+    p.events?.emit('reload:perfect', { entity: p, weapon: w.id, damagePct: pct });
+    p.procs?.trigger('perfect_reload', { pos: p.pos });
     p.events?.emit('camera:shake', { strength: 0.08, duration: 0.1 });
   }
   p.events?.emit('reload:end', { entity: p, weapon: w.id, perfect: !!perfect });

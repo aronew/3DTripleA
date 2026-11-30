@@ -87,6 +87,18 @@ export class ProcRuntime {
       case 'refund_dash': if (pl.dashCharges >= pl.maxDashCharges) return false; pl.dashCharges++; return true;
       case 'empower_next': pl.empower = { damagePct: v, until: w.time + (p.duration ?? 2.5) }; return true;
       case 'extra_stacks': return true; // applied when hits are built (see Player._buildHit)
+      case 'empower_status': { // perfect reload → every hit of the next magazine applies the status
+        const w = pl.weapon; if (!w?.gun || !pl.gunStates) return false;
+        const g = pl.gunStates[w.id]; if (!g) return false;
+        g.empowerStatus = { id: p.status || 'burn', stacks: p.param === 'stacks' ? v : (p.stacks || 1) }; g.empowerStatusSpent = false; return true;
+      }
+      case 'empower_shot': { // last round of a magazine: bonus damage + poise (staggers)
+        if (!info.hit) return false;
+        const dp = p.param === 'damagePct' ? v : (p.damagePct || 0), pp = p.poiseDamagePct ?? 0;
+        info.hit.damage = Math.max(1, Math.round(info.hit.damage * (1 + dp / 100)));
+        info.hit.poiseDamage = (info.hit.poiseDamage || 0) * (1 + pp / 100) + (pp >= 100 ? 40 : 0);
+        info.hit.tags = [...(info.hit.tags || []), 'lastRound', 'breaksArmor']; return true;
+      }
       default: return true; // effects without gameplay hooks yet still announce themselves via the 'proc' event
     }
   }

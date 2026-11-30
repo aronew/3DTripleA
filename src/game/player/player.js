@@ -14,7 +14,7 @@ import { WEAPONS, SIDEARM, DEFAULT_LOADOUT, attackFrames, firstLight } from '../
 import { createWeaponModel, disposeObject } from '../weapons/models.js';
 import { PLAYER_TUNING } from './tuning.js';
 import { GUNS, GUN_BASH } from '../weapons/guns.js';
-import { gunState, hasAmmo, fireShot, beamFrame, coolGuns, needsReload, startReload, reloadPress, finishReload, muzzle, fxKind } from './gunKit.js';
+import { magSize, heatMax, gunState, hasAmmo, fireShot, beamFrame, coolGuns, needsReload, startReload, reloadPress, finishReload, muzzle, fxKind } from './gunKit.js';
 import { defaultCombatStats, applyMetaStats } from './stats.js';
 import { ProcRuntime } from '../combat/procs.js';
 
@@ -77,7 +77,7 @@ export class Player {
   /** Replace the loadout (primary, secondary). Keeps per-gun magazines. */
   setLoadout(ids, active = 0) { const l = ids.filter((id) => ALL[id]); if (!l.length) return; this.loadout = l; this.weaponIndex = Math.min(active, l.length - 1); this.atk = null; this.comboNext = null; if (this.state !== 'dead') this._setState('move'); this._equipModel(); this.events?.emit('weapon:swap', { entity: this, weapon: this.weaponId }); }
   /** HUD-friendly snapshot (UI owner may poll this). */
-  hud() { const w = this.weapon, g = w.gun ? gunState(this, w) : null; return { gun: !!w.gun, mag: g ? g.mag : null, magMax: w.ammo?.size ?? null, heat: g && w.heat ? g.heat / w.heat.max : null, overheated: !!g?.overheated, empowered: !!g?.empowered, reload: this.reload ? { t: this.reload.f / this.reload.frames, perfect: this.reload.perfect.map((f) => f / this.reload.frames), jammed: this.reload.jammed } : null, loadout: this.loadout.slice(), hp: this.hp, maxHp: this.maxHp, flasks: this.flasks, flaskMax: this.flaskMax, dashCharges: this.dashCharges, dashMax: this.maxDashCharges, shield: this.shield, ammo: this.ammo, ammoMax: SIDEARM.ammo.max, weapon: this.weaponId, specialCd: this.specialCd[this.weaponId] || 0, specialMax: this.weapon.special.cooldown, state: this.state }; }
+  hud() { const w = this.weapon, g = w.gun ? gunState(this, w) : null; return { gun: !!w.gun, mag: g ? g.mag : null, magMax: w.ammo ? magSize(this, w) : null, heat: g && w.heat ? g.heat / heatMax(this, w) : null, overheated: !!g?.overheated, empowered: !!g?.empowered, reload: this.reload ? { t: this.reload.f / this.reload.frames, perfect: this.reload.perfect.map((f) => f / this.reload.frames), jammed: this.reload.jammed } : null, loadout: this.loadout.slice(), hp: this.hp, maxHp: this.maxHp, flasks: this.flasks, flaskMax: this.flaskMax, dashCharges: this.dashCharges, dashMax: this.maxDashCharges, shield: this.shield, ammo: this.ammo, ammoMax: SIDEARM.ammo.max, weapon: this.weaponId, specialCd: this.specialCd[this.weaponId] || 0, specialMax: this.weapon.special.cooldown, state: this.state }; }
 
   _equipModel() {
     if (this.weaponModel) { (this.rig.detach ? this.rig.detach(this.weaponModel) : this.weaponModel.parent?.remove(this.weaponModel)); if (!this.weaponModel.userData.sharedGeometry) disposeObject(this.weaponModel); }
@@ -226,8 +226,8 @@ export class Player {
       if (this.ammo > 0) { this._noteStart('ranged'); this._fire(); return true; }
       this.events?.emit('ranged:empty', { entity: this });
     }
-    if (from.reload && (this._has('reload') || this._has('interact')) && this.isGun) {
-      this._consume('reload'); this._consume('interact');
+    if (from.reload && this._has('reload') && this.isGun) {
+      this._consume('reload');
       if (needsReload(this, this.weapon) && !gunState(this, this.weapon).overheated) { this._noteStart('reload'); startReload(this, this.weapon); return true; }
     }
     if (from.heal && this._has('heal')) {
@@ -523,8 +523,8 @@ export class Player {
     // reload is dash-cancellable at any frame (progress is lost); swap also cancels
     if (!first && this._tryActions(CTX_DASH_ONLY)) { this.events?.emit('reload:cancel', { entity: this, weapon: r.weapon }); this._runCurrent(dt); return; }
     if (!first && this._has('swap')) { this._consume('swap'); this.reload = null; this._setState('move'); this._swap(); return; }
-    // active reload: attack / reload / interact during the reload is the timing press
-    if (!r.forced || this.weapon.heat) for (const act of ['attack', 'reload', 'interact']) if (this._has(act)) { this._consume(act); const res = reloadPress(this); if (res === 'perfect') { this._locomote(dt, 1); return; } break; }
+    // active reload: the `reload` (R / pad B) or attack press during the reload is the timing press
+    if (!r.forced || this.weapon.heat) for (const act of ['reload', 'attack']) if (this._has(act)) { this._consume(act); const res = reloadPress(this); if (res === 'perfect') { this._locomote(dt, 1); return; } break; }
     r.f++;
     this._locomote(dt, 0.8);
     if (this.aimSource !== 'move' && this.aimSource !== 'facing') this._turnToward(this.aimDir.x, this.aimDir.z, 30, dt);

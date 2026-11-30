@@ -6,11 +6,11 @@ export default async function ({ page }) {
   await installLib(page);
   const rooms = (process.env.ROOMS || '1').split(',').map(Number);
   const bot = process.env.BOT || 'dodge'; const god = process.env.GOD === '1'; const secs = +(process.env.SECS || 120);
-  const tag = process.env.TAG || bot; const shots = process.env.SHOTS === '1';
+  const tag = process.env.TAG || bot; const react = +(process.env.REACT || 0) / 60; const shots = process.env.SHOTS === '1';
   await page.evaluate(async () => { window.__shapes = await import('/src/game/enemies/shapes.js'); });
   const results = [];
   for (const room of rooms) {
-    const res = await page.evaluate(({ room, bot, god, secs }) => {
+    const res = await page.evaluate(({ room, bot, god, secs, react }) => {
       const C = window.__C, g = C.g, D = g.dungeon, S = D.scene, P = S.player, W = S.world, sys = g.enemies?.sys || S.sys; const SH = window.__shapes;
       P.godMode = god; P.hp = P.maxHp; P.flasks = P.flaskMax;
       const tl = []; const W0 = W.frame; const rel = () => W.frame - W0;
@@ -24,6 +24,7 @@ export default async function ({ page }) {
       on('player:death', () => tl.push({ f: rel(), e: 'player:death' }));
       on('loot:drop', (p) => tl.push({ f: rel(), e: 'loot', item: p?.item?.name || p?.item?.id || '?' }));
       const dmgBy = {}; on('player:damaged', (p) => { const k = (p.hit?.attacker?.type || '?') + ':' + (p.hit?.tags?.[2] || p.hit?.tags?.[1] || ''); dmgBy[k] = (dmgBy[k] || 0) + (p.result?.damage || 0); });
+      const hitBy = {}; on('hit', (p) => { if (p.target !== P) return; const h = p.hit || {}; const k = (h.attacker?.type || (h.tags?.includes?.('dot') ? 'DoT' : '?')) + ':' + (h.tags?.[2] || h.tags?.[0] || '') + (p.result?.evaded ? '(evaded)' : ''); hitBy[k] = (hitBy[k] || 0) + (p.result?.damage || 0); });
       const pos0 = D.teleportToRoom(room); C.ctl([0, 0], null); C.sim(8);
       // walk a little toward room centre if encounter didn't trigger
       const r = D.layout.rooms[room]; let guard = 0;
@@ -39,9 +40,9 @@ export default async function ({ page }) {
         // threat detection: telegraphs containing the player
         let threat = null, tleft = 9;
         if (bot === 'dodge') {
-          for (const tg of sys.telegraphs) { if (tg.attackId === 'spawn') continue; if (SH.shapeContains(tg.shape, P.pos.x, P.pos.z, 0.6 + 0.3)) { const left = tg.duration - tg.t; if (left < tleft) { tleft = left; threat = tg; } } }
-          for (const hz of sys.hazards) { if (SH.shapeContains(hz.shape, P.pos.x, P.pos.z, 0.9)) { const left = hz.delay - hz.t; if (left < tleft) { tleft = left; threat = { shape: hz.shape }; } } }
-          for (const pr of sys.projectiles) { const dx = P.pos.x - pr.x, dz = P.pos.z - pr.z; const sp = Math.hypot(pr.vx, pr.vz) || 1; const along = (dx * pr.vx + dz * pr.vz) / sp; const perp = Math.abs((dx * pr.vz - dz * pr.vx) / sp); if (along > 0 && along < 3.5 && perp < pr.radius + 0.8) { threat = { shape: { type: 'line', x: pr.x, z: pr.z, facing: Math.atan2(pr.vx, pr.vz) } }; tleft = along / sp; } }
+          for (const tg of sys.telegraphs) { if (tg.attackId === 'spawn' || tg.t < react) continue; if (SH.shapeContains(tg.shape, P.pos.x, P.pos.z, 0.6 + 0.3)) { const left = tg.duration - tg.t; if (left < tleft) { tleft = left; threat = tg; } } }
+          for (const hz of sys.hazards) { if (hz.t < react) continue; if (SH.shapeContains(hz.shape, P.pos.x, P.pos.z, 0.9)) { const left = hz.delay - hz.t; if (left < tleft) { tleft = left; threat = { shape: hz.shape }; } } }
+          for (const pr of sys.projectiles) { const dx = P.pos.x - pr.x, dz = P.pos.z - pr.z; const sp = Math.hypot(pr.vx, pr.vz) || 1; const along = (dx * pr.vx + dz * pr.vz) / sp; const perp = Math.abs((dx * pr.vz - dz * pr.vx) / sp); if ((pr.t || 0) >= react && along > 0 && along < 3.5 && perp < pr.radius + 0.8) { threat = { shape: { type: 'line', x: pr.x, z: pr.z, facing: Math.atan2(pr.vx, pr.vz) } }; tleft = along / sp; } }
         }
         let move = [0, 0], aim = null, press = null;
         const tgt = boss || live.sort((a, b) => a.dist2(P) - b.dist2(P))[0];
@@ -64,9 +65,9 @@ export default async function ({ page }) {
       }
       offs.forEach((o) => o());
       const b = bossSeen;
-      return { room, type: r.type, bot, god, lockedProbe, fightFrames: f, startF, timeline: tl, dmgBy, hpEnd: P.hp, maxHp: P.maxHp, alive: P.alive, flasksLeft: P.flasks, dashes, attacks, playerStuckFrames: stuckF, hpTrace,
+      return { hitBy, room, type: r.type, bot, god, lockedProbe, fightFrames: f, startF, timeline: tl, dmgBy, hpEnd: P.hp, maxHp: P.maxHp, alive: P.alive, flasksLeft: P.flasks, dashes, attacks, playerStuckFrames: stuckF, hpTrace,
         boss: b ? { hp: Math.round(b.hp), maxHp: b.maxHp, phase: b.phase, alive: b.alive, arena: b.arena } : null, enemiesLeft: sys.list.filter((e) => e.alive).map((e) => e.id + '@' + e.pos.x.toFixed(1) + ',' + e.pos.z.toFixed(1) + ':' + e.state), state: D.roomStates()[room].state };
-    }, { room, bot, god, secs });
+    }, { room, bot, god, secs, react });
     results.push(res);
     if (shots) { await page.evaluate(() => window.__game.step(1)); await page.screenshot({ path: `${process.env.CG_OUT || 'captures/tmp/critic_g'}/dun_${tag}_room${room}_end.png` }); }
     console.log(JSON.stringify(res).slice(0, 1800));

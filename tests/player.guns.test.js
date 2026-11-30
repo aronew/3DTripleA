@@ -7,13 +7,13 @@ import { createEntity } from '../src/game/combat/entity.js';
 import { GUNS } from '../src/game/weapons/guns.js';
 import { Hitbox } from '../src/game/combat/hitboxes.js';
 
-function setup({ loadout = ['rifle', 'glaive'], walls = [] } = {}) {
+function setup({ loadout = ['rifle', 'glaive'], walls = [], meta = null } = {}) {
   const events = new EventBus(); const log = []; events.on('*', (type, p) => log.push({ type, p }));
   const input = { virtual: { move: [0, 0], aimPoint: [0, 10], held: new Set() }, q: [], device: 'virtual', mouse: {},
     consumePresses() { const q = this.q; this.q = []; return q; }, moveVector() { return { x: this.virtual.move[0], y: this.virtual.move[1] }; },
     held(a) { return this.virtual.held.has(a); }, stickAim() { return null; }, press(a) { this.q.push({ action: a }); } };
   const engine = { hitstop: 0, timeScale: 1, hs: [], addHitstop(s) { this.hs.push(s); } };
-  const ctx = { events, input, settings: { v: { aimAssist: 0, reducedMotion: false }, get(k) { return this.v[k]; } }, engine };
+  const ctx = { events, input, settings: { v: { aimAssist: 0, reducedMotion: false }, get(k) { return this.v[k]; } }, engine, meta: meta ? { playerStats: () => meta } : undefined };
   const col = new CollisionWorld({ cellSize: 2, width: 30, height: 30, originX: -30, originZ: -30 }); col.solid.fill(0);
   for (const w of walls) col.boxes.push(w);
   const world = new GameWorld(ctx, { collision: col });
@@ -140,5 +140,51 @@ describe('loadout / feel', () => {
     s.step(3);
     expect(s.count('evade')).toBe(1); expect(s.count('player:perfectDash')).toBe(1); expect(s.ctx.engine.timeScale).toBeCloseTo(0.4);
     s.world.update(0.3); expect(s.ctx.engine.timeScale).toBe(1); expect(s.player.hp).toBe(s.player.maxHp);
+  });
+});
+
+describe('meta gun stats + gun procs (src/meta README)', () => {
+  const gun = (o) => ({ gun: { magSizeMult: 1, reloadSpeed: 1, perfectReloadDamagePct: 0, extraPierce: 0, extraPellets: 0, beamRampMult: 1, heatCapacityMult: 1, ...o }, critChance: 0 });
+  it('magSizeMult / reloadSpeed / perfectReloadDamagePct', () => {
+    const s = setup({ meta: gun({ magSizeMult: 1.5, reloadSpeed: 2, perfectReloadDamagePct: 20 }) });
+    expect(s.player.hud().magMax).toBe(27); expect(s.player.gunStates.rifle.mag).toBe(27);
+    s.player.gunStates.rifle.mag = 1; s.input.press('reload'); s.step(1);
+    expect(s.player.reload.frames).toBe(25); expect(s.player.reload.perfect).toEqual([12, 16]);
+    s.step(12); s.input.press('reload'); s.step(1);
+    expect(s.player.gunStates.rifle.empowered.damagePct).toBe(45); expect(s.player.gunStates.rifle.mag).toBe(27);
+  });
+  it('reload is driven by the `reload` action, not interact', () => {
+    const s = setup(); s.player.gunStates.rifle = { mag: 3, heat: 0 }; s.input.press('interact'); s.step(2); expect(s.player.state).toBe('move');
+    s.input.press('reload'); s.step(1); expect(s.player.state).toBe('reload');
+  });
+  it('extraPellets and extraPierce', () => {
+    const a = setup({ loadout: ['scatter'], meta: gun({ extraPellets: 2 }) }); a.input.press('attack'); a.step(8); expect(a.count('projectile:spawn')).toBe(9);
+    const b = setup({ meta: gun({ extraPierce: 1 }) }); const d1 = dummy(b.world, 0, 4), d2 = dummy(b.world, 0, 8); b.input.press('attack'); b.step(20);
+    expect(d1.hp).toBeLessThan(99999); expect(d2.hp).toBeLessThan(99999);
+  });
+  it('beamRampMult raises the ramp; heatCapacityMult delays overheat', () => {
+    const run = (m) => { const s = setup({ loadout: ['lance'], meta: gun(m) }); const d = dummy(s.world, 0, 5); s.input.virtual.held.add('attack'); s.input.press('attack'); s.step(140); return { s, d }; };
+    const base = run({}), ramp = run({ beamRampMult: 2 }), cap = run({ heatCapacityMult: 2 });
+    expect(99999 - ramp.d.hp).toBeGreaterThan(99999 - base.d.hp);
+    expect(base.s.count('gun:overheat')).toBe(1); expect(cap.s.count('gun:overheat')).toBe(0);
+  });
+  it('proc reload_ignite (perfect_reload → empower_status): next magazine burns on every hit', () => {
+    const s = setup({ meta: { ...gun({}), procs: [{ id: 'reload_ignite', trigger: 'perfect_reload', effect: 'empower_status', status: 'burn', param: 'stacks', stacks: 1 }] } });
+    const d = dummy(s.world, 0, 5); s.player.hud(); s.player.gunStates.rifle.mag = 2; s.input.press('reload'); s.step(1); s.step(R.ammo.perfect[0]); s.input.press('reload'); s.step(1);
+    expect(s.count('proc', (p) => p.id === 'reload_ignite')).toBe(1);
+    s.input.press('attack'); s.step(20); expect(d.statuses.get('burn')).toBeTruthy();
+  });
+  it('proc last_round (empower_shot): the final round hits much harder and staggers', () => {
+    const mk = (procs) => { const s = setup({ meta: { ...gun({}), procs } }); const d = dummy(s.world, 0, 5, { maxPoise: 40 }); s.player.hud(); s.player.gunStates.rifle.mag = 1; s.input.press('attack'); s.step(20); return { s, d }; };
+    const plain = mk([]), fin = mk([{ id: 'last_round', trigger: 'last_round', effect: 'empower_shot', param: 'damagePct', damagePct: 100, poiseDamagePct: 100 }]);
+    expect(99999 - fin.d.hp).toBe(2 * (99999 - plain.d.hp));
+    expect(fin.s.log.some((l) => l.type === 'hit' && l.p.target === fin.d && l.p.result.staggered)).toBe(true);
+  });
+  it('proc vent_nova (overheat → nova) fires on overheat and on manual vent', () => {
+    const s = setup({ loadout: ['lance'], meta: { ...gun({}), procs: [{ id: 'vent_nova', trigger: 'overheat', effect: 'nova', element: 'void', status: 'corrode', radius: 3, param: 'damage', damage: 25 }] } });
+    const d = dummy(s.world, 1.5, 0); s.input.virtual.held.add('attack'); s.input.press('attack'); s.step(140);
+    expect(s.count('proc', (p) => p.id === 'vent_nova')).toBe(1); expect(d.statuses.get('corrode')).toBeTruthy();
+    s.input.virtual.held.delete('attack'); s.step(200);
+    s.input.press('attack'); s.step(20); s.input.press('reload'); s.step(30); expect(s.player.state).toBe('reload'); expect(s.count('proc', (p) => p.id === 'vent_nova')).toBe(2);
   });
 });

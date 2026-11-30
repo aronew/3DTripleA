@@ -7,10 +7,12 @@ const META_BASE = { ember_glaive: { damage: 14, attackSpeed: 1.0 }, riftbreaker_
   ember_rifle: { damage: 10, attackSpeed: 1.0 }, scatter_cannon: { damage: 7, attackSpeed: 1.0 }, void_lance: { damage: 4, attackSpeed: 1.0 } };
 const ARCHETYPE_TO_WEAPON = { glaive: 'glaive', hammer: 'hammer', rifle: 'rifle', scatter: 'scatter', lance: 'lance', beam: 'lance' };
 
+export const GUN_IDENTITY = Object.freeze({ magSizeMult: 1, reloadSpeed: 1, perfectReloadDamagePct: 0, extraPierce: 0, extraPellets: 0, beamRampMult: 1, heatCapacityMult: 1 });
 export function defaultCombatStats() {
   return {
     damageMult: 1, attackSpeed: 1, critChance: null, critDamage: null, poiseDamageMult: 1, heavyChargeSpeed: 1, rangedDamageMult: 1,
     statusDurationMult: 1, elementBonuses: null, vsStatus: null, lifeOnKill: 0, weaponDamage: {}, weaponSpeed: {}, sidearmDamage: 1, sidearmCrit: null, procs: [],
+    gun: { ...GUN_IDENTITY },
   };
 }
 
@@ -35,6 +37,7 @@ export function applyMetaStats(player, s) {
     if (id) { st.weaponDamage[id] = (w.damage || META_BASE[w.baseId].damage) / META_BASE[w.baseId].damage; st.weaponSpeed[id] = (w.attackSpeed || 1) / META_BASE[w.baseId].attackSpeed; if (!player._metaWeaponSet && player.setWeapon) { player._metaWeaponSet = true; player.setWeapon(id); } }
   }
   const sa = s.sidearm; if (sa && META_BASE[sa.baseId]) { st.sidearmDamage = (sa.damage || 6) / META_BASE[sa.baseId].damage; if (typeof sa.critChance === 'number') st.sidearmCrit = sa.critChance; }
+  if (s.gun && typeof s.gun === 'object') for (const k in GUN_IDENTITY) if (typeof s.gun[k] === 'number' && Number.isFinite(s.gun[k])) st.gun[k] = s.gun[k];
   st.procs = Array.isArray(s.procs) ? s.procs : [];
   player.stats = st; player.procs?.setProcs(st.procs);
 }
