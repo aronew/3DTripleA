@@ -50,18 +50,20 @@ export const BOSS_DEFS = {
       // ---- layered strikes (kind 'multi'): every part has its own decal, all shown at lock; parts resolve at tele+delay.
       // Reading all decals at once gives a safe line; greedy "run straight away from the nearest decal" does not.
       // cascade: slam on you + a lane along your movement (your escape line) 0.3 s later
-      { id: 'cascade', kind: 'multi', token: 'boss', range: [0, 9], aim: 0.3, telegraph: 0.8, active: 0.12, recover: 0.6, cooldown: 0,
+      // cascade: slam on you, the anvil's backlash around the boss (+0.25 s) and a lane along your movement (+0.45 s)
+      { id: 'cascade', kind: 'multi', token: 'boss', range: [0, 9], aim: 0.3, telegraph: 0.75, active: 0.12, recover: 0.6, cooldown: 0,
         damage: 15, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.45,
-        parts: [{ anchor: 'target', shape: { type: 'circle', r: 3.0 } }, { anchor: 'ahead', delay: 0.3, shape: { type: 'line', len: 9, width: 2.6, offset: -1 } }] },
+        parts: [{ anchor: 'target', shape: { type: 'circle', r: 3.0 } }, { anchor: 'self', delay: 0.25, shape: { type: 'circle', r: 4.4 } },
+          { anchor: 'ahead', delay: 0.45, shape: { type: 'line', len: 9, width: 2.6, offset: -1 } }] },
       // sweep2: 200° sweep, then a longer 110° sweep 0.45 s later that covers where you run to
       { id: 'sweep2', kind: 'multi', token: 'boss', range: [0, 7], aim: 0.3, telegraph: 0.9, active: 0.15, recover: 0.6, cooldown: 0,
         damage: 13, element: 'physical', poiseDamage: 25, knockback: 9, hitstop: 0.08, shake: 0.3,
-        parts: [{ anchor: 'self', shape: { type: 'sector', r: 5.6, angle: 200 * D, offset: -0.4 } }, { anchor: 'self', delay: 0.45, shape: { type: 'sector', r: 9, angle: 110 * D, offset: -0.4 } }] },
+        parts: [{ anchor: 'self', shape: { type: 'sector', r: 5.6, angle: 200 * D, offset: -0.4 } }, { anchor: 'self', delay: 0.35, shape: { type: 'sector', r: 9, angle: 110 * D, offset: -0.4 } }] },
       // hammer_cross: slam on you + 4 lanes radiating along/through the boss axis 0.35 s later (escape diagonally)
-      { id: 'hammer_cross', kind: 'multi', token: 'boss', range: [0, 10], aim: 0.3, telegraph: 0.85, active: 0.12, recover: 0.6, cooldown: 0,
+      { id: 'hammer_cross', kind: 'multi', token: 'boss', range: [0, 10], aim: 0.3, telegraph: 0.75, active: 0.12, recover: 0.6, cooldown: 0,
         damage: 14, element: 'ember', poiseDamage: 25, knockback: 8, hitstop: 0.07, shake: 0.45, status: { id: 'burn', stacks: 1, duration: 3 },
-        parts: [{ anchor: 'target', shape: { type: 'circle', r: 2.6 } },
-          ...[0, 90, 180, 270].map((rot) => ({ anchor: 'target', delay: 0.35, rot: rot * D, shape: { type: 'line', len: 7, width: 1.8, offset: 0 } }))] },
+        parts: [{ anchor: 'target', shape: { type: 'circle', r: 2.6 } }, { anchor: 'self', delay: 0.2, shape: { type: 'circle', r: 4.2 } },
+          ...[0, 90, 180, 270].map((rot) => ({ anchor: 'target', delay: 0.4, rot: rot * D, shape: { type: 'line', len: 7, width: 1.8, offset: 0 } }))] },
       // heal punish: fast tracked slam when the target starts a flask near the boss
       { id: 'punish', kind: 'melee', token: 'boss', comboOnly: true, track: true, reach: [2.2, 8], range: [0, 10], aim: 0.1, telegraph: 0.7, active: 0.12, recover: 0.6, cooldown: 0,
         shape: { type: 'circle', r: 3.0 }, damage: 16, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.4 },
