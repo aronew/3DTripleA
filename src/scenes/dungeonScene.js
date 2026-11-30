@@ -13,7 +13,7 @@ import { Pickups } from '../world/pickups.js';
 
 const opt = async (load) => { try { return await load(); } catch (e) { if (!/Failed to fetch|does not provide|Cannot find|404/.test(String(e))) console.warn('[dungeon] optional module failed:', e); return null; } };
 // Optional collaborator modules (absent files are simply missing from the map → fallbacks). Lazy chunks in builds.
-const OPTIONAL = import.meta.glob(['../art/env/*.js', '../art/materials/index.js', '../art/characters/index.js', '../game/world.js', '../game/player/player.js', '../render/camera.js', '../game/enemies/system.js', '../game/enemies/director.js', '../game/enemies/boss.js']);
+const OPTIONAL = import.meta.glob(['../art/env/*.js', '../game/player/overlay.js', '../art/materials/index.js', '../art/characters/index.js', '../game/world.js', '../game/player/player.js', '../render/camera.js', '../game/enemies/system.js', '../game/enemies/director.js', '../game/enemies/boss.js']);
 const DOOR_DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 const ENTER_MARGIN = 2.6; // m from any door before a combat room seals
 
@@ -32,10 +32,10 @@ export class DungeonScene {
     const L = this.layout;
 
     // ── optional modules ──
-    const [themesM, matsM, kitM, geoM, worldM, playerM, camM, sysM, dirM, bossM, charM, atmoM, lmM, lightM] = await Promise.all([
+    const [themesM, matsM, kitM, geoM, worldM, playerM, camM, sysM, dirM, bossM, charM, atmoM, lmM, lightM, ovM] = await Promise.all([
       '../art/env/themes.js', '../art/materials/index.js', '../art/env/kit.js', '../art/env/geo.js', '../game/world.js', '../game/player/player.js',
       '../render/camera.js', '../game/enemies/system.js', '../game/enemies/director.js', '../game/enemies/boss.js', '../art/characters/index.js',
-      '../art/env/atmosphere.js', '../art/env/landmarks.js', '../art/env/lighting.js',
+      '../art/env/atmosphere.js', '../art/env/landmarks.js', '../art/env/lighting.js', '../game/player/overlay.js',
     ].map((path) => (OPTIONAL[path] ? opt(OPTIONAL[path]) : Promise.resolve(null))));
     this.mods = { themesM, matsM, sysM, dirM, bossM };
     const theme = themesM?.THEMES?.[planet.theme] || null;
@@ -96,6 +96,7 @@ export class DungeonScene {
 
     // ── systems ──
     this.hazards = new HazardSystem(L, planet, { scene: s, events: ctx.events, materials });
+    try { this.overlay = ovM?.PlayerOverlay ? new ovM.PlayerOverlay(s) : null; } catch (e) { console.warn('[dungeon] overlay failed', e); this.overlay = null; }
     this.pickups = new Pickups(s, ctx.events, this.built.collision);
     this.map = new MapState(L); this.map.visit(sx, sz, this.player.facing); this._frameRoom(L.startRoom);
     this.roomState = L.rooms.map((r) => ({ state: r.encounter ? 'idle' : 'clear', director: null, boss: null }));
@@ -144,6 +145,8 @@ export class DungeonScene {
     this.built.update(realDt, p.pos.x, p.pos.z);
     this.hazards.update(realDt);
     this.pickups.update(realDt, p);
+    const crig = this.camRig.rig; // A's CameraRig (occlusion ghost)
+    if (crig) { this.overlay?.update(realDt, p, crig); p.rig?.setXray?.(!!crig.playerOccluded); }
     if (this.lighting) { this.lighting.updateShadowFollow(p.pos); this.lighting.update?.(realDt); }
     else { this.key.position.set(p.pos.x + this.keyDir.x, this.keyDir.y, p.pos.z + this.keyDir.z); this.key.target.position.set(p.pos.x, 0, p.pos.z); }
     this.tickMaterials?.(realDt);
@@ -306,7 +309,7 @@ export class DungeonScene {
     for (const off of this.offs) off?.(); this.offs = [];
     try { this.sys?.dispose?.(); } catch (e) { console.warn(e); }
     try { this.world?.dispose?.(); } catch (e) { console.warn(e); }
-    this.hazards?.dispose(); this.pickups?.dispose(); this.built?.dispose(); this.camRig?.dispose?.();
+    this.hazards?.dispose(); this.pickups?.dispose(); this.overlay?.dispose?.(); this.built?.dispose(); this.camRig?.dispose?.();
     if (this._prevExposure !== undefined && this.ctx.gfx?.renderer) this.ctx.gfx.renderer.toneMappingExposure = this._prevExposure;
     this.key?.shadow?.map?.dispose(); this.lighting?.dispose?.();
     if (typeof window !== 'undefined' && window.__game?.dungeon?.scene === this) delete window.__game.dungeon;
