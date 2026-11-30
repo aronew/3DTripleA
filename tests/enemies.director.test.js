@@ -29,6 +29,16 @@ describe('EncounterDirector', () => {
     expect(dir.done).toBe(true); expect(dir.log.length).toBe(2);
     expect(h.counts['encounter:clear']).toBe(1); expect(h.counts['room:clear']).toBe(1);
   });
+  it('room caps: elite ≤ 2 waves / ≤ 14 enemies, normal ≤ 2 waves (G2-E)', () => {
+    for (const elite of [true, false]) for (const depth of [0, 4, 8]) {
+      const h = createHarness({ map: openArena(34, 34), seed: depth + 1, godMode: true });
+      const d = new EncounterDirector(h.world, { depth, intensity: 0.9, waves: 4, seed: depth, room: { id: 'r', type: elite ? 'elite' : 'combat' } }).start();
+      for (let i = 0; i < 200 && !d.done; i++) { h.run(30); for (const e of h.sys.list) if (e.alive && e.state !== 'spawn') e.takeHit({ damage: 9999, dir: { x: 1, z: 0 }, tags: ['trueDamage'] }); }
+      const total = d.log.reduce((s, w) => s + w.placed, 0);
+      expect(d.log.length).toBeLessThanOrEqual(2); expect(total).toBeLessThanOrEqual(elite ? 14 : 12);
+      if (elite) expect(ENEMY_DEFS[d.log[0].comp[0]].elite).toBe(true);
+    }
+  });
   it('elite rooms always contain an elite, even on the first floor', () => {
     const h = createHarness({ map: openArena(30, 30) });
     for (let i = 0; i < 10; i++) { const d = new EncounterDirector(h.world, { depth: 0, seed: i, room: { id: 'r' + i, type: 'elite' } }); expect(d.compose(d.budget(), 0).some((x) => ENEMY_DEFS[x.type].elite)).toBe(true); }

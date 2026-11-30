@@ -16,6 +16,8 @@ export const DIRECTOR_DEFAULTS = {
   restBeat: 2.0,
   waveTimeout: 28,    // …or after this long
   maxAlive: 14, maxRangedFrac: 0.5,
+  // room size caps (G2-E): elite ≤ 2 waves / ≤ 14 enemies built around the elite; normal ≤ 2 waves / 8 + ⌊depth/2⌋ (max 12)
+  eliteMaxWaves: 2, eliteMaxEnemies: 14, normalMaxWaves: 2, normalMaxEnemies: 8, normalMaxEnemiesCap: 12,
 };
 
 export class EncounterDirector {
@@ -25,7 +27,10 @@ export class EncounterDirector {
     // seed-stable compositions: independent of prior play (G1-11)
     this.rng = o.rng || new RNG(hashString(`director:${o.seed ?? 'x'}:${o.room?.id ?? ''}:${this.depth}`));
     this.elite = !!(o.elite || o.tier === 'elite' || o.room?.type === 'elite');
+    const O = this.o; this.maxEnemies = o.maxEnemies ?? (this.elite ? O.eliteMaxEnemies : Math.min(O.normalMaxEnemiesCap, O.normalMaxEnemies + Math.floor(this.depth / 2)));
+    this.spawnedTotal = 0;
     this.waveCount = o.waves ?? Math.min(3, 1 + Math.floor(this.depth / 3) + (this.intensity > 0.6 ? 1 : 0));
+    if (!o.compositions) this.waveCount = Math.min(this.waveCount, this.elite ? this.o.eliteMaxWaves : this.o.normalMaxWaves);
     this.area = o.area || null; this.room = o.room || null; this.fixedWaves = o.compositions || null;
     this.wave = 0; this.waveT = 0; this.members = new Set(); this.pendingSet = new Set(); this.waveSize = 1; this.lowT = 0; this.started = false; this.done = false; this.log = [];
   }
@@ -57,7 +62,12 @@ export class EncounterDirector {
     this.sys.setIntensity(this.intensity, this.depth); this.spawnWave(); return this;
   }
   spawnWave() {
-    const comp = this.fixedWaves?.[this.wave] ?? this.compose(this.budget(), this.wave);
+    let comp = this.fixedWaves?.[this.wave] ?? this.compose(this.budget(), this.wave);
+    if (!this.fixedWaves) { // spread the room's enemy cap over its waves (elite stays first)
+      const left = this.maxEnemies - this.spawnedTotal; const per = Math.max(1, Math.ceil(left / Math.max(1, this.waveCount - this.wave)));
+      comp = comp.slice(0, Math.max(1, Math.min(per, left)));
+    }
+    this.spawnedTotal += comp.length;
     const pts = this.spawnPoints(comp.length); let n = 0;
     comp.forEach((c, i) => {
       const pt = pts[i]; if (!pt) return; n++;

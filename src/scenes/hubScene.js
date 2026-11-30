@@ -323,7 +323,9 @@ export class HubScene {
     if (interact && this.active && !this.departing) this.active.action();
     // gate trigger
     const p = this.player.pos;
-    if (this.course && !this.departing && Math.abs(p.x - GATE.x) < 2 && p.z < GATE.z + 1.0) this.depart();
+    // Trigger zone sits in front of the gate leaves: the floor collision ends ~0.4 m short of z=-14,
+    // so the old threshold (z < GATE.z + 1) was unreachable and departure never fired.
+    if (this.course && !this.departing && Math.abs(p.x - GATE.x) < 2.4 && p.z < GATE.z + 2.4) this.depart();
   }
   _walk(dt) {
     const mv = this.ctx.input.moveVector(); const p = this.player; const sp = 6;
