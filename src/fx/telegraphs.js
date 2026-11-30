@@ -94,7 +94,7 @@ export class Telegraphs {
     let it = this.items.find((c) => !c.active);
     if (!it) { it = this.items.reduce((a, b) => (b.age / b.dur > a.age / a.dur ? b : a)); }
     const type = TYPE[shape.type] ?? 0; const u = it.u; const m = 0.2;
-    it.active = true; it.age = 0; it.dur = Math.max(0.05, duration || 0.8); it.entity = entity || null; it.follow = !!opts.follow;
+    it.active = true; it.age = 0; it.dur = Math.max(0.05, duration || 0.8); it.id = opts.id ?? null; it.entity = entity || null; it.follow = !!opts.follow;
     it.ox = (shape.x ?? entity?.pos?.x ?? 0) - (entity?.pos?.x ?? 0); it.oz = (shape.z ?? entity?.pos?.z ?? 0) - (entity?.pos?.z ?? 0);
     it.mesh.visible = true; it.mesh.position.set(shape.x ?? entity?.pos?.x ?? 0, 0.025, shape.z ?? entity?.pos?.z ?? 0);
     it.mesh.rotation.set(0, shape.facing ?? entity?.facing ?? 0, 0);
@@ -113,7 +113,8 @@ export class Telegraphs {
     u.uHC.value = opts.highContrast ? 1 : 0;
     return it;
   }
-  cancel(entity) { for (const it of this.items) if (it.active && it.entity === entity && it.age < it.dur) { it.age = it.dur + 0.03; it.u.uFlash.value = 0; } }
+  /** Cancel by telegraph id (C's payload) or by owner entity. */
+  cancel(entity, id = null) { for (const it of this.items) if (it.active && it.age < it.dur && (id != null ? it.id === id : it.entity === entity)) { it.age = it.dur + 0.035; it.u.uFlash.value = 0; } }
   update(dt, time, highContrast) {
     let n = 0;
     for (const it of this.items) {

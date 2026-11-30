@@ -4,9 +4,11 @@
 import * as THREE from 'three';
 import { CollisionWorld } from '../core/collision.js';
 import { RNG } from '../core/rng.js';
-import { Hitbox } from './combat/hitboxes.js';
+import { Hitbox, shapeHitsCircle } from './combat/hitboxes.js';
+const shapeHitsCircleWS = (ws, e) => shapeHitsCircle(ws, e.pos.x, e.pos.z, e.radius || 0.4);
 import { initCombatant, tickCombatant, statusStacks, STATUS_DEFS, shockChainDamage, hasTag } from './combat/damage.js';
 import { HitboxDebugDraw } from './combat/debugDraw.js';
+import { shapeContains, HIT_PAD_FACTOR } from './enemies/shapes.js';
 
 const KNOCK_DECAY = 9;          // 1/s — exponential decay of knockback velocity (travel ≈ v / 9)
 const HIT_FLASH = 0.12;         // s
@@ -32,6 +34,14 @@ export class GameWorld {
     this._tmpHit = []; this._queryOut = [];
     this._projGeo = null; this._projMats = new Map();
     this.debug = o.debugHitboxes ? new HitboxDebugDraw(this.scene) : null;
+    this.slowmo = null; this._evaded = new WeakSet();
+  }
+  /** Brief global slow motion (real-time duration). Restores the engine time scale afterwards. */
+  requestSlowmo(scale, duration) {
+    const eng = this.ctx?.engine; if (!eng) return;
+    if (!this.slowmo) this.slowmo = { base: eng.timeScale, t: 0 };
+    this.slowmo.t = Math.max(this.slowmo.t, duration); eng.timeScale = this.slowmo.base * scale;
+    this.events?.emit('slowmo', { scale, duration });
   }
 
   // ---------------------------------------------------------------- entities
@@ -113,12 +123,14 @@ export class GameWorld {
     if (result.evaded || result.immune) { result.evaded = true; this.events?.emit('evade', { target, attacker: hit.attacker, hit }); return result; }
     const dir = hit.dir || { x: 0, z: 1 };
     // knockback impulse (world integrates it through collision → never through walls). Unmanaged entities apply their own.
-    if (managed && result.knockback > 0 && target.pushable !== false) {
+    if (managed && result.knockback !== 0 && target.pushable !== false) {
       target.knock.x += dir.x * result.knockback; target.knock.z += dir.z * result.knockback;
       const s = Math.hypot(target.knock.x, target.knock.z); if (s > 18) { target.knock.x *= 18 / s; target.knock.z *= 18 / s; }
     }
+    if (hit.microFreeze > 0) { target.freezeT = Math.max(target.freezeT || 0, hit.microFreeze); target.hitFreezeT = target.freezeT; this.events?.emit('hit:freeze', { target, duration: hit.microFreeze }); }
     if (managed) {
       target.flashT = HIT_FLASH;
+      if (target.rig?.setTint && !target.rig.isFallback) { target.rig.setTint(0xffffff, 0); target.rig.setTint(0xffffff, 0.9); } // edge-triggered rigs: once per hit
       // directional additive flinch in character space
       const f = target.facing || 0, sf = Math.sin(f), cf = Math.cos(f);
       const lx = dir.x * cf - dir.z * sf, lz = dir.x * sf + dir.z * cf;
@@ -138,7 +150,11 @@ export class GameWorld {
       if (target.kind === 'player') hs = Math.max(hs, 0.06);
       this.ctx?.engine?.addHitstop?.(hs);
     }
-    if (hit.cameraKick && hit.attacker?.kind === 'player') this.events?.emit('camera:kick', { dir, strength: hit.cameraKick });
+    if (hit.attacker?.kind === 'player' && result.damage > 0) {
+      if (hit.cameraKick) this.events?.emit('camera:kick', { dir, strength: hit.gun ? hit.cameraKick * 0.5 : hit.cameraKick });
+      // G1-12: every connecting melee hit adds a little trauma (guns: a touch, they fire fast)
+      this.events?.emit('camera:shake', { strength: hit.gun ? 0.03 : Math.min(0.28, 0.1 + result.damage / 180), duration: 0.12 });
+    }
     if (result.killed && managed) this._onKilled(target, hit);
     // Shock chains: an arc hit on an already-shocked target jumps to the nearest other hostile.
     if (hit.element === 'arc' && wasStacks >= 2 && !hasTag(hit, 'chain') && result.damage > 0) {
@@ -176,6 +192,7 @@ export class GameWorld {
       speed: def.speed ?? 20, radius: def.radius ?? 0.2, range: def.range ?? 15, traveled: 0, hit: def.hit,
       pierce: def.pierce ?? 0, hitSet: new Set(), alive: true, element: def.element || def.hit?.element || 'physical',
       wallRadius: def.wallRadius ?? Math.min(0.15, def.radius ?? 0.2), onImpact: def.onImpact || null, mesh: null, age: 0, width: def.width ?? 0,
+      falloff: def.falloff || null, arc: def.arc || 0, baseY: def.y ?? 1.1, explodeAtEnd: !!def.explodeAtEnd,
     };
     const l = Math.hypot(p.dirX, p.dirZ) || 1; p.dirX /= l; p.dirZ /= l;
     p.mesh = def.mesh || this.ctx?.fx?.createProjectileVisual?.(p) || this._defaultProjectileMesh(p);
@@ -216,12 +233,15 @@ export class GameWorld {
           if (dx * dx + dz * dz > rr * rr) continue;
           p.hitSet.add(e.id);
           const hit = { ...p.hit, attacker: p.owner, dir: { x: p.dirX, z: p.dirZ } };
+          if (p.falloff && p.traveled > p.falloff.start) { const F = p.falloff, u = Math.min(1, (p.traveled - F.start) / Math.max(0.01, F.end - F.start)); hit.damage = Math.max(1, Math.round(hit.damage * (1 + (F.min - 1) * u))); }
+          if (hit.critChance && !hit.crit) hit.crit = this.rng.next() < hit.critChance;
           const res = this.dealHit(e, hit, { x: p.x, y: p.y, z: p.z });
           p.onHitEntity?.(e, res, p);
           if (p.pierce-- <= 0) { this._killProjectile(p, true); break; }
         }
-        if (p.traveled >= p.range) this._killProjectile(p, false);
+        if (p.alive && p.traveled >= p.range) this._killProjectile(p, p.explodeAtEnd);
       }
+      if (p.alive && p.arc) { const u = Math.min(1, p.traveled / p.range); p.y = p.baseY * (1 - u) + 0.3 * u + p.arc * 4 * u * (1 - u); }
       if (p.alive && p.mesh) p.mesh.position.set(p.x, p.y, p.z);
     }
     let w = 0; for (const p of this.projectiles) if (p.alive) this.projectiles[w++] = p; this.projectiles.length = w;
@@ -249,6 +269,7 @@ export class GameWorld {
     const col = this.collision, kd = Math.exp(-KNOCK_DECAY * dt);
     for (const e of ents) {
       if (!e.worldManaged) continue;
+      if (e.freezeT > 0) { e.freezeT -= dt; if (e.kind !== 'player') continue; }
       const mx = (e.vel.x + e.knock.x) * dt, mz = (e.vel.z + e.knock.z) * dt;
       if (mx !== 0 || mz !== 0) {
         const r = col.move(e.pos.x, e.pos.z, e.radius, mx, mz); e.pos.x = r.x; e.pos.z = r.z; e.hitWall = r.hitWall;
@@ -260,6 +281,7 @@ export class GameWorld {
     this._separate();
     // 5) hitboxes
     this._updateHitboxes(dt);
+    this._probeEvades();
     // 6) projectiles
     this._updateProjectiles(dt);
     // 7) corpse cleanup
@@ -299,6 +321,7 @@ export class GameWorld {
         if (l < 1e-4 || hb.hit.pushAlongFacing) { dx = Math.sin(hb.facing); dz = Math.cos(hb.facing); } else { dx /= l; dz /= l; }
         const hit = { ...hb.hit, attacker: hb.owner, dir: { x: dx, z: dz } };
         if (hb.hit.critChance && !hit.crit) hit.crit = this.rng.next() < hb.hit.critChance;
+        if (hb.hit.closePoise && hb.owner && Math.hypot(t.pos.x - hb.owner.pos.x, t.pos.z - hb.owner.pos.z) <= 2.6 + (t.radius || 0.4)) hit.poiseDamage = (hit.poiseDamage || 0) * hb.hit.closePoise;
         const res = this.dealHit(t, hit);
         hb.onHit?.(t, res, hb, this);
       }
@@ -307,14 +330,40 @@ export class GameWorld {
     let w = 0; for (const hb of this.hitboxes) if (!hb.dead && this.time + dt * 1.5 < hb.end) this.hitboxes[w++] = hb; this.hitboxes.length = w;
   }
 
+  /**
+   * G1-04: an invulnerable (i-frame) player overlapping a live enemy hitbox/projectile emits `evade` once per source.
+   * Covers the EnemySystem (which skips invulnerable targets without reporting) and our own enemy-team hitboxes.
+   */
+  _probeEvades() {
+    const p = this.player; if (!p || !p.alive || !p.invulnerable) return;
+    const pad = (p.radius || 0.4) * HIT_PAD_FACTOR, ev = this._evaded;
+    const sys = this.enemySystem;
+    if (sys) {
+      for (const hb of sys.hitboxes) {
+        if (hb.live === false || !hb.shape || ev.has(hb) || hb.hitSet?.has?.(p)) continue;
+        if (shapeContains(hb.shape, p.pos.x, p.pos.z, pad)) { ev.add(hb); this.events?.emit('evade', { target: p, attacker: hb.owner || null, source: hb, hit: hb.hit }); }
+      }
+      for (const pr of sys.projectiles) {
+        if (pr.alive === false || ev.has(pr) || pr.hitSet?.has?.(p)) continue;
+        const dx = p.pos.x - pr.x, dz = p.pos.z - pr.z, rr = (pr.radius || 0.3) + pad;
+        if (dx * dx + dz * dz <= rr * rr) { ev.add(pr); this.events?.emit('evade', { target: p, attacker: pr.owner || null, source: pr, hit: pr.hit }); }
+      }
+    }
+    for (const hb of this.hitboxes) {
+      if (hb.team === 'player' || ev.has(hb) || !hb.isActive(this.time + this.dt * 0.5) || hb.hitSet.has(p.id)) continue;
+      hb.resolve(this.time + this.dt);
+      if (shapeHitsCircleWS(hb.ws, p)) { ev.add(hb); this.events?.emit('evade', { target: p, attacker: hb.owner, source: hb, hit: hb.hit }); }
+    }
+  }
   /** Per rendered frame: sync visuals, hit flash, debug overlay. */
   update(realDt) {
+    if (this.slowmo) { this.slowmo.t -= realDt; if (this.slowmo.t <= 0) { if (this.ctx?.engine) this.ctx.engine.timeScale = this.slowmo.base; this.slowmo = null; } }
     for (const e of this.entities) {
       if (!e.worldManaged) { e.update?.(realDt, this); continue; }
       if (e.root) { e.root.position.x = e.pos.x; e.root.position.z = e.pos.z; e.root.rotation.y = e.facing; }
       if (e.flashT > 0 || e._flashOn) {
         e.flashT = Math.max(0, e.flashT - realDt);
-        const a = e.flashT / HIT_FLASH; e.rig?.setTint?.(0xffffff, a * 0.85); e._flashOn = a > 0;
+        const a = e.flashT / HIT_FLASH; if (!e.rig || e.rig.isFallback) e.rig?.setTint?.(0xffffff, a * 0.85); e._flashOn = a > 0;
       }
       e.update?.(realDt, this);
     }
@@ -322,7 +371,7 @@ export class GameWorld {
   }
   /** Called by scenes during hit-stop (sim frozen) so rigs can hold poses and flashes can still read. */
   hitstopUpdate(realDt) {
-    for (const e of this.entities) if (e.worldManaged && e.flashT > 0) { e.rig?.setTint?.(0xffffff, 0.85); }
+    for (const e of this.entities) if (e.worldManaged && e.flashT > 0 && e.rig?.isFallback) { e.rig.setTint(0xffffff, 0.85); }
     this.debug?.draw(this);
   }
   setDebug(on) {

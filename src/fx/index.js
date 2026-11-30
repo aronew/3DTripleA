@@ -229,9 +229,9 @@ export class FX {
       this.light(tx, 1.2, tz, byPlayer ? 0x9ff0ff : 0xff7a2a, 5, 0.25);
     }
   }
-  telegraph({ entity, shape, duration, color, follow } = {}) {
+  telegraph({ entity, shape, duration, color, follow, id } = {}) {
     if (!shape) return null;
-    return this.telegraphs.spawn(entity, shape, duration, { color, follow, highContrast: !!this.settings?.get?.('highContrastTelegraphs') });
+    return this.telegraphs.spawn(entity, shape, duration, { id, color, follow, highContrast: !!this.settings?.get?.('highContrastTelegraphs') });
   }
   dash({ entity, from, to } = {}) {
     const a = from || posOf(entity), b = to || posOf(entity); if (!a || !b) return;
@@ -376,7 +376,7 @@ export class FX {
     on('swing', (p) => this.swing(p));
     on('hit', (p) => this.impact(p));
     on('telegraph', (p) => this.telegraph(p));
-    on('telegraph:cancel', (p) => this.telegraphs.cancel(p.entity));
+    on('telegraph:cancel', (p) => this.telegraphs.cancel(p.entity, p.id ?? null));
     on('dash', (p) => this.dash(p));
     on('footstep', (p) => this.footstep(p));
     on('projectile:spawn', (p) => this.projectileSpawn(p));

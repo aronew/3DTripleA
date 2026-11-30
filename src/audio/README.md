@@ -27,6 +27,8 @@ Pitch jitter ±4 % deterministic per play (counter hash); multi-variant sounds (
 | `status:apply` | `status_burn` / `status_shock` / `status_corrode` |
 | `pickup`, `loot:drop`, `heal`/`player:heal` | `pickup`, `loot_drop`, `heal` |
 | `boss:phase`, `room:clear` | `boss_phase` + boss music layer; `room_clear` resolve chord + intensity reset |
+| `gun:fire {entity, kind, muzzle}` | rifle `gun_rifle` (crack + chamber thump + slapback), pistol `gun_pistol`, scatter `gun_scatter` (sub boom + blast + rattle), cannon `gun_cannon`; `beam` → `beam_start` then a looping `beam_hum` per entity held while fire events keep arriving (< 0.15 s gap), `beam_stop` on release |
+| `gun:reload` / `gun:overheat` / `gun:dry` / `gun:beam:stop` | `gun_reload` (mag out, slide, mag in + bolt), `gun_overheat` (vent hiss + warning beeps), `gun_dry` click, end beam |
 | `ui:click/hover/confirm/back/open/close` | UI bus ticks/chimes; `audio:play {name,…}` generic |
 | `scene:entered` | theme: dungeon `params.planet` → kharon/ilyth/varn, lab → kharon, hub/title → ember |
 | (polled 20 Hz) | low-health heartbeat (< 30 % HP, rate rises as HP falls); combat intensity from events + live enemy count |

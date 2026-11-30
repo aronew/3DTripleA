@@ -226,7 +226,7 @@ function createDummyRig() {
   add(new THREE.BoxGeometry(1.1, 0.08, 0.08), wood, 0, 1.35, 0);
   let wob = 0, wobV = 0, wobX = 0, wobXV = 0, dead = 0;
   return {
-    root, sockets: {}, height: 1.8, radius: 0.55, clips: [],
+    root, sockets: {}, height: 1.8, radius: 0.55, clips: [], isFallback: true,
     setTint(c, a) { for (const m of mats) { m.emissive.setHex(c); m.emissiveIntensity = a * 1.4; } if (a <= 0) mark.emissive.setHex(0x5a0a12), mark.emissiveIntensity = 1; },
     update(dt, e) {
       if (e.hitReact && e.hitReact.t < 0.05) { wobV += e.hitReact.dirLocal.x * 6 * e.hitReact.strength; wobXV += e.hitReact.dirLocal.z * 6 * e.hitReact.strength; }

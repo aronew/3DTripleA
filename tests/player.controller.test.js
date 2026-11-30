@@ -8,7 +8,7 @@ import { InputBuffer } from '../src/game/player/inputBuffer.js';
 import { aimAssist } from '../src/game/player/aimAssist.js';
 
 const DT = 1 / 60;
-function setup({ walls = [] } = {}) {
+function setup({ walls = [], loadout = ['glaive', 'hammer'] } = {}) {
   const events = new EventBus(); const log = [];
   events.on('*', (type, p) => log.push({ type, p }));
   const input = {
@@ -23,7 +23,7 @@ function setup({ walls = [] } = {}) {
   col.solid.fill(0); for (let i = 0; i < 30; i++) { col.setCell(i, 0, 1); col.setCell(i, 29, 1); col.setCell(0, i, 1); col.setCell(29, i, 1); }
   for (const w of walls) col.boxes.push(w);
   const world = new GameWorld(ctx, { collision: col });
-  const player = new Player(ctx, world, { x: 0, z: 0 }); world.addEntity(player);
+  const player = new Player(ctx, world, { x: 0, z: 0, loadout }); world.addEntity(player);
   const step = (n = 1) => { for (let i = 0; i < n; i++) world.fixedUpdate(DT); };
   return { ctx, world, player, input, step, log, engine };
 }
@@ -72,11 +72,24 @@ describe('attacks', () => {
     s2.input.virtual.held.delete('heavy'); s2.step(60);
     expect(s2.log.filter((l) => l.type === 'attack:start').map((l) => l.p.attackId)).toEqual(['glaive_h1']);
   });
-  it('light attack is dash-cancelable only after commit', () => {
+  it('dash cancels windup immediately, is held through active frames, then fires at the commit frame', () => {
     const { player, input, step } = setup(); input.virtual.aimPoint = [0, 5];
-    input.press('attack'); step(2); input.press('dash'); step(1);
-    expect(player.state).toBe('attack');
-    step(8); expect(player.state).toBe('dash');
+    input.press('attack'); step(2); input.press('dash'); step(1); expect(player.state).toBe('dash');
+    const s = setup(); s.input.virtual.aimPoint = [0, 5];
+    s.input.press('attack'); s.step(7); s.input.press('dash'); s.step(1); expect(s.player.state).toBe('attack'); // active frames
+    s.step(3); expect(s.player.state).toBe('dash');
+  });
+  it('G1-01: hammer — attack and dash pressed anywhere in windup both resolve', () => {
+    for (let k = 1; k <= 14; k++) {
+      const s = setup(); s.input.virtual.aimPoint = [0, 5]; s.input.press('swap'); s.step(1);
+      s.input.press('attack'); s.step(k); s.input.press('attack'); s.step(60);
+      expect(s.log.filter((l) => l.type === 'attack:start').map((l) => l.p.attackId)).toEqual(['hammer_l1', 'hammer_l2']);
+    }
+    for (let k = 15; k <= 20; k++) { // press during active frames → held until the dash-cancel frame
+      const s = setup(); s.input.virtual.aimPoint = [0, 5]; s.input.press('swap'); s.step(1);
+      s.input.press('attack'); s.step(k); s.input.press('dash'); s.step(25);
+      expect(s.log.some((l) => l.type === 'dash')).toBe(true);
+    }
   });
   it('charged heavy reaches level 2 and releases the strongest variant', () => {
     const { player, input, step, log } = setup(); input.virtual.aimPoint = [0, 5];

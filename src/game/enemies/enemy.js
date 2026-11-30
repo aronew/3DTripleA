@@ -11,7 +11,7 @@ import { BRAINS } from './behaviors.js';
 import { computeDamage, applyStatus, tickCombatant, statusStacks, moveMult } from '../combat/damage.js';
 
 const FLASH = 0.12;
-const SPAWN_TIME = 0.55, ALERT_TIME = 0.35, DESPAWN_AFTER = 1.6;
+const SPAWN_TIME = 0.55, ALERT_TIME = 0.2, DESPAWN_AFTER = 1.6;
 
 export class Enemy {
   /** @param {import('./system.js').EnemySystem} sys */
@@ -33,7 +33,7 @@ export class Enemy {
     // state machine
     this.state = 'spawn'; this.stateT = 0; this.prevState = null;
     this.atk = null; // runtime attack
-    this.cooldowns = {}; for (const a of def.attacks) this.cooldowns[a.id] = (opts.initialCooldown ?? 0.6) * (0.5 + sys.rng.next());
+    this.cooldowns = {}; for (const a of def.attacks) this.cooldowns[a.id] = (opts.initialCooldown ?? 0.35) * (0.5 + sys.rng.next());
     this.wish = { x: 0, z: 0, speed: 0 }; this.wantFacing = null; this.turnMult = 1;
     this.flank = p ? Math.atan2(x - p.pos.x, z - p.pos.z) : 0; this.strafeSign = sys.rng.next() < 0.5 ? -1 : 1; this.strafeT = 0;
     this.losT = 0; this.los = true; this.directT = 0; this.direct = true; this.wp = { x: 0, z: 0, ok: false };

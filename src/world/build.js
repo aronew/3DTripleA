@@ -171,7 +171,7 @@ export function buildDungeon(layout, ctx = {}, art = {}) {
         const n = tileAt(x + dx, y + dy); if (n === T.PIT || n === T.BRIDGE) continue;
         // side face sits inside the pit cell against the edge (no overlap with the neighbouring slab)
         pushInst(rid, 'pitSide', G.pitSide, M.wallDeep || M.wall, mat4(cx + dx * 0.82, -PIT_DEPTH / 2 - 0.02, cz + dy * 0.82, ry), { cast: false });
-        if (t === T.PIT && isWalkableTile(n)) pushInst(rid, 'rim', G.rim, M.rim, mat4(cx + dx * 0.6, -0.22, cz + dy * 0.6, ry), { cast: false, receive: false });
+        if (t === T.PIT && isWalkableTile(n)) pushInst(rid, 'rim', G.rim, M.guide || M.rim, mat4(cx + dx * 0.6, -0.22, cz + dy * 0.6, ry), { cast: false, receive: false });
       }
     } else if (t === T.WALL) {
       // only walls that face something walkable
