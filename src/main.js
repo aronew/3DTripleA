@@ -9,6 +9,15 @@ import { installDebugApi } from './debug/api.js';
 
 const canvas = document.getElementById('game');
 const params = new URLSearchParams(location.search);
+// Hash shortcuts for hosts that strip query strings: #lab, #hub, #title, #dungeon-kharon|ilyth|varn, #lab-rifle|scatter|lance
+{
+  const [hs, ha] = location.hash.slice(1).split('-');
+  if (['lab', 'hub', 'title', 'dungeon'].includes(hs) && !params.has('scene')) {
+    params.set('scene', hs);
+    if (hs === 'dungeon') { params.set('planet', ['kharon', 'ilyth', 'varn'].includes(ha) ? ha : 'kharon'); params.set('depth', '1'); if (!params.has('seed')) params.set('seed', String((Date.now() % 9973) + 1)); }
+    if (hs === 'lab' && ['rifle', 'scatter', 'lance'].includes(ha)) params.set('loadout', ha + ',glaive');
+  }
+}
 const ctx = { params, canvas, uiRoot: document.getElementById('ui-root') };
 ctx.events = new EventBus();
 ctx.settings = new Settings();
