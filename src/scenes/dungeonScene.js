@@ -14,6 +14,7 @@ import { Pickups } from '../world/pickups.js';
 const opt = async (load) => { try { return await load(); } catch (e) { if (!/Failed to fetch|does not provide|Cannot find|404/.test(String(e))) console.warn('[dungeon] optional module failed:', e); return null; } };
 // Optional collaborator modules (absent files are simply missing from the map → fallbacks). Lazy chunks in builds.
 const OPTIONAL = import.meta.glob(['../art/env/*.js', '../art/materials/index.js', '../art/characters/index.js', '../game/world.js', '../game/player/player.js', '../render/camera.js', '../game/enemies/system.js', '../game/enemies/director.js', '../game/enemies/boss.js']);
+const DOOR_DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 const ENTER_MARGIN = 2.6; // m from any door before a combat room seals
 
 export class DungeonScene {
@@ -161,7 +162,15 @@ export class DungeonScene {
   _roomInfo(i) { const r = this.layout.rooms[i]; return { id: r.id, type: r.type, name: r.name, depth: this.layout.depth, mainIndex: r.mainIndex, bounds: r.bounds }; }
   _insideRoom(i, x, z) {
     const L = this.layout; const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL); if (L.cellRoom[cz * L.width + cx] !== i) return false;
-    for (const d of L.rooms[i].doors) if (Math.hypot(d.pos[0] - x, d.pos[1] - z) < ENTER_MARGIN) return false;
+    for (const d of L.rooms[i].doors) {
+      if (Math.hypot(d.pos[0] - x, d.pos[1] - z) < ENTER_MARGIN) return false;
+      // Doorway cells belong to the room, so distance alone could seal the gate with the player still on the
+      // corridor side (playtest bug: locked out of the boss arena). Require the player to be well past the gate
+      // plane along the door's outward axis before sealing.
+      const o = DOOR_DIRS[d.dir]; if (!o) continue;
+      const outward = (x - d.pos[0]) * o[0] + (z - d.pos[1]) * o[1], lateral = Math.abs((x - d.pos[0]) * o[1] - (z - d.pos[1]) * o[0]);
+      if (lateral < 4 && outward > -ENTER_MARGIN) return false;
+    }
     return true;
   }
   _encounters() {

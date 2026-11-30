@@ -14,7 +14,7 @@ const D = Math.PI / 180;
 export const BOSS_DEFS = {
   anvil_sovereign: {
     type: 'anvil_sovereign', tier: 'boss', boss: true, name: 'The Anvil Sovereign', planet: [1], role: 'boss', weight: 'boss',
-    hp: 2100, armor: 30, resist: { physical: 0.1, ember: 0.6, arc: 0, void: 0 }, poise: 320, mass: 40, radius: 1.6, height: 5.2,
+    hp: 2700, armor: 30, resist: { physical: 0.1, ember: 0.6, arc: 0, void: 0 }, poise: 320, mass: 40, radius: 1.6, height: 5.2,
     speed: 2.3, accel: 8, turnRate: 2.0, aggroRange: 40, flinch: false, staggerTime: 3.2, punishMult: 1.4, color: 0x3a2c26,
     phaseAt: [0.66, 0.33], transitionTime: 1.8, arenaRadius: 13,
     attacks: [
@@ -64,6 +64,10 @@ export const BOSS_DEFS = {
         damage: 14, element: 'ember', poiseDamage: 25, knockback: 8, hitstop: 0.07, shake: 0.45, status: { id: 'burn', stacks: 1, duration: 3 },
         parts: [{ anchor: 'target', shape: { type: 'circle', r: 2.6 } }, { anchor: 'self', delay: 0.2, shape: { type: 'circle', r: 4.2 } },
           ...[0, 90, 180, 270].map((rot) => ({ anchor: 'target', delay: 0.4, rot: rot * D, shape: { type: 'line', len: 7, width: 1.8, offset: 0 } }))] },
+      // judgment: the hammer's full reach — a huge tracked circle. Escape needs ~7.2 m in 0.95 s: run immediately and dash
+      // late (≈ 8.3 m at 0.25 s reaction, ≈ 7.9 m at 0.3 s, ≈ 7.2 m at 0.4 s) — damage scales with reaction time.
+      { id: 'judgment', kind: 'melee', token: 'boss', track: true, reach: [0, 12], range: [0, 14], aim: 0.45, telegraph: 0.85, active: 0.12, recover: 0.8, cooldown: 0,
+        shape: { type: 'circle', r: 7.4 }, damage: 22, element: 'ember', poiseDamage: 40, knockback: 10, hitstop: 0.1, shake: 0.7, status: { id: 'burn', stacks: 1, duration: 3 } },
       // heal punish: fast tracked slam when the target starts a flask near the boss
       { id: 'punish', kind: 'melee', token: 'boss', comboOnly: true, track: true, reach: [2.2, 8], range: [0, 10], aim: 0.1, telegraph: 0.7, active: 0.12, recover: 0.6, cooldown: 0,
         shape: { type: 'circle', r: 3.0 }, damage: 16, element: 'physical', poiseDamage: 30, knockback: 9, hitstop: 0.08, shake: 0.4 },
@@ -77,9 +81,9 @@ export const BOSS_DEFS = {
     ],
     // Learnable cycles. Melee entries walk into range for up to 1.6 s, else swap for a wave.
     patterns: [
-      ['cascade', 'sweep2', 'wave', 'slam_delay', 'sweep', 'cascade', 'vents'],
-      ['slam_c', 'hammer_cross', 'sweep2', 'summon', 'slam_vents', 'cascade', 'wave', 'slam_delay', 'hammer_cross'],
-      ['combo_slam1', 'hammer_cross', 'wave5', 'sweep2', 'summon3', 'cascade', 'combo_slam1', 'slam_vents', 'wave5'],
+      ['cascade', 'judgment', 'sweep2', 'wave', 'slam_delay', 'judgment', 'sweep', 'cascade', 'vents'],
+      ['slam_c', 'judgment', 'hammer_cross', 'sweep2', 'summon', 'slam_vents', 'cascade', 'judgment', 'wave', 'slam_delay'],
+      ['combo_slam1', 'judgment', 'hammer_cross', 'wave5', 'sweep2', 'summon3', 'judgment', 'cascade', 'combo_slam1', 'slam_vents'],
     ],
     gaps: [0.35, 0.25, 0.15],
     ring: { every: 9, telegraph: 1.2, active: 0.35, width: 3.2, damage: 10, element: 'ember', poiseDamage: 10, knockback: 7, hitstop: 0.05, status: { id: 'burn', stacks: 2, duration: 3 } },

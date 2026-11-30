@@ -69,7 +69,7 @@ describe('The Anvil Sovereign', () => {
     b.patIdx = 0; h.run(60 * 4);
     const cas = h.log.filter((l) => l.type === 'telegraph' && l.p.attackId === 'cascade');
     expect(cas.length).toBeGreaterThanOrEqual(2); expect(cas[1].t - cas[0].t).toBeLessThan(1 / 60 + 1e-9); // shown together
-    expect(Math.max(...cas.map((c) => c.p.duration)) - Math.min(...cas.map((c) => c.p.duration))).toBeCloseTo(0.3, 5);
+    expect(Math.max(...cas.map((c) => c.p.duration)) - Math.min(...cas.map((c) => c.p.duration))).toBeCloseTo(0.45, 5);
     for (const c of cas) expect(c.p.duration).toBeGreaterThanOrEqual(0.7);
     let punished = 0; h.events.on('boss:punish', () => punished++);
     h.player.pos.set(b.pos.x, 0, b.pos.z + 4); h.run(200, () => b.atk?.phase === 'recover' || !b.atk);

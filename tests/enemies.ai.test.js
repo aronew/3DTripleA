@@ -186,6 +186,40 @@ describe('round 2: poise flinch, commit window, gap closers, mirror, evade', () 
   });
 });
 
+describe('round 3: micro-freeze, dodge probe data, planet behaviours, off-screen mortar', () => {
+  it('gun micro-freeze holds AI at most once per 0.15 s and never during telegraph/active (G2-C)', () => {
+    const h = createHarness({ map: openArena(24, 24), seed: 2 }); const e = h.spawn('husk', 0, 7); h.run(60);
+    let frozenFrames = 0;
+    for (let i = 0; i < 120; i++) { e.freezeT = 0.06; e.hitFreezeT = 0.06; const x = e.pos.x, z = e.pos.z; h.step(); if (e._frozen) frozenFrames++; }
+    expect(frozenFrames).toBeGreaterThan(5); expect(frozenFrames).toBeLessThan(120 * 0.6); // rapid fire can't hold it permanently
+    h.run(400, () => e.atk?.phase === 'telegraph'); const t0 = e.atk.t; e.freezeT = 0.06; h.step();
+    expect(e.atk.t).toBeGreaterThan(t0); // committed windup keeps its timer (decal stays in sync)
+  });
+  it('hitboxes expose locked shape + activation/end time and are kept in recentHitboxes (G2-D)', () => {
+    const h = createHarness({ map: openArena(20, 20), seed: 1 }); const e = h.spawn('husk', 0, 1.8);
+    h.run(300, () => h.sys.recentHitboxes.length > 0); const hb = h.sys.recentHitboxes[0];
+    expect(hb.lockedShape.type).toBe('sector'); expect(hb.activeAt).toBeCloseTo(hb.start); expect(hb.end).toBeGreaterThan(hb.start);
+    const tg = h.log.find((l) => l.type === 'telegraph' && l.p.entity === e); expect(tg.p.activeAt).toBeCloseTo(tg.t + tg.p.duration, 5);
+    h.run(60); expect(h.sys.recentHitboxes.includes(hb)).toBe(true); expect(h.sys.hitboxes.includes(hb)).toBe(false);
+  });
+  it('Ilyth tide caster blinks away through a destination decal when crowded', () => {
+    const h = createHarness({ map: openArena(30, 30), seed: 5 }); const e = h.spawn('tide_caster', 0, -3); let blinks = 0;
+    h.events.on('enemy:blink', (p) => { if (p.entity === e) blinks++; }); h.run(240);
+    expect(blinks).toBeGreaterThan(0); expect(h.log.some((l) => l.type === 'telegraph' && l.p.attackId === 'blink')).toBe(true);
+    expect(Math.hypot(e.pos.x, e.pos.z)).toBeGreaterThan(4);
+  });
+  it('Varn tome brute grasp drags the target toward it', () => {
+    const h = createHarness({ map: openArena(30, 30), seed: 2 }); const e = h.spawn('tome_brute', 0, -5); e.cooldowns.charge = 99; e.cooldowns.pound = 99; e.cooldowns.grasp = 0;
+    let pulled = null; h.events.on('hit', (p) => { if (p.target === h.player && p.hit.tags[2] === 'grasp') pulled = p.hit.dir; });
+    h.run(400, () => pulled); expect(pulled).toBeTruthy(); expect(pulled.z).toBeLessThan(-0.5); // toward the brute (−Z)
+  });
+  it('a spitter never lobs a mortar from off-screen (G2-L)', () => {
+    const h = createHarness({ map: openArena(60, 60), seed: 3 }); const e = h.spawn('warden_spitter', 0, -8); e.cooldowns.orb = e.cooldowns.fan = 99;
+    h.run(400, () => e.atk?.def.id === 'mortar' && e.atk.phase === 'aim'); e.pos.set(25, 0, 0); h.run(60);
+    expect(h.log.some((l) => l.type === 'telegraph' && l.p.attackId === 'mortar' && Math.hypot(l.p.entity.pos.x - h.player.pos.x, 0) > 14)).toBe(false);
+  });
+});
+
 describe('attack tokens', () => {
   it('caps simultaneous melee attackers at 2 in a crowd of 8 husks', () => {
     const h = createHarness({ map: openArena(30, 30), seed: 11 });

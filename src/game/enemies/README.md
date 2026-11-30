@@ -39,7 +39,7 @@ stuck detection → sidestep nudge. Shock slows movement/turning (`moveMult`) an
 
 ## Pressure tools (round 2)
 - **Gap-closers:** husk `leap` (lands on your position at lock, 0.6 s circle, flight happens inside the telegraph); sentinel `rush` (shield lane charge).
-- **Punish standing still:** spitter `mortar` (lobbed circle on your position, 0.9 s) — preferred when the target is still or far.
+- **Punish standing still:** spitter `mortar` (lobbed circle on your position, 0.9 s) — preferred when the target is still or far; never thrown while the spitter is off-screen.
 - **Projectile blocker:** `mirror_acolyte` — 110° frontal mirror absorbs player projectiles (tag `projectile`, 0 dmg, emits `enemy:reflect`),
   stores charge (max 6) and answers with a telegraphed `mirror_burst` fan (3 + charge/2 lanes, max 5). Flank or melee it.
 
@@ -56,38 +56,49 @@ stuck detection → sidestep nudge. Shock slows movement/turning (`moveMult`) an
 Punish: staggered or wall-stunned targets take ×1.25 (boss ×1.4). Elite-capable (for elite rooms): brute, sentinel, mirror_acolyte.
 
 ### The Anvil Sovereign (boss, tier boss)
-HP 2100 · armor 30 · resist phys 10% / ember 60% · stagger bar 320 (break → 3.2 s) · radius 1.6 · speed 2.3 (×1.25 enraged).
+HP 2700 · armor 30 · resist phys 10% / ember 60% · stagger bar 320 (break → 3.2 s) · radius 1.6 · speed 2.3 (×1.25 enraged).
 Phase thresholds 66% / 33%, 1.8 s invulnerable transition (`boss:phase`). Gaps between patterns 0.35 / 0.25 / 0.15 s.
-Melee entries walk up to 1.6 s then swap to a wave. `track` slams land on the target's position at lock (clamped 2.2–7.5 m);
-`lunge` snaps to where the player ended up after the sweep (dash landing point) and rushes through it.
-- P1 `slam, sweep→lunge, wave, slam_delay, sweep→lunge, vents, wave`
-- P2 `slam_c→slam_track, vents, sweep→lunge, summon, slam_vents, wave, slam_delay, sweep→lunge, slam_vents` + arena ring every 12 s
-- P3 `combo_slam1→combo_slam2→combo_sweep→lunge, wave5, slam_vents, summon3, sweep→lunge, slam_delay, combo…, slam_vents, wave5` + ring every 9 s
+`track` slams land on the target's position at lock. **Layered strikes** (kind `multi`): several decals shown together at lock,
+resolving at tele + delay (each ≥ 0.7 s), anchored to the target, the boss, or the target's movement — reading all decals gives a safe
+line, greedily fleeing the nearest one does not. **Heal punish:** starting a flask within 9 m triggers a fast tracked slam (0.1 + 0.7 s).
+- P1 `cascade, judgment, sweep2, wave, slam_delay, judgment, sweep→lunge, cascade, vents`
+- P2 `slam_c→slam_track, judgment, hammer_cross, sweep2, summon, slam_vents, cascade, judgment, wave, slam_delay` + arena ring every 12 s
+- P3 `combo_slam1→…→lunge, judgment, hammer_cross, wave5, sweep2, summon3, judgment, cascade, combo_slam1, slam_vents` + ring every 9 s
 
 | Attack | Aim+Tele s | Dmg | Shape |
 |---|---|---|---|
-| slam / slam_c / slam_track | 0.35+0.8 / 0.3+0.8 / 0.2+0.75 | 16 / 15 / 14 | tracked circle r3.0 (2.8) |
-| slam_delay (feint) | 0.75+1.25 | 17 | tracked circle r3.4 |
-| slam_vents | 0.35+0.85 | 15 (+9 per vent) | tracked circle r2.8 + 4 vents r1.5 around it, erupting 0.25 s later |
-| sweep → lunge | 0.3+0.9 → 0.2+0.7 | 12 → 12 | sector r5.6 200° → lane w2.4 to target +1.5 m, 14 m/s |
-| wave / wave5 | 0.3+0.8 / 0.25+0.75 | 15 each | 3 / 5 lanes w1.6, waves 11 m/s pierce |
-| vents | 0.3+1.0 | 9 +Burn | 4 (6 in P3) circles r1.7, one under the player; persist through stagger |
-| summon / summon3 | 0.25+1.0 | – | 2 husk + swarmling + spitter / husk + mirror_acolyte + 2 swarmling via spawn telegraphs, ≤ 4 minions |
-| combo (P3) | 0.25+0.75 → 0.2+0.7 → 0.2+0.75 → lunge | 14/14/12/12 | tracked slams, 220° sweep, lunge |
-| arena ring (P2+) | 1.2 | 10 +Burn | ring from arena r−3.2 to r+2 (arena = median wall clearance, ≤ 13 m) |
+| judgment | 0.45+0.85 | 22 +Burn | tracked circle r7.4 — needs ≈7.6 m: run at once and dash (≈8.3 m at 0.25 s reaction) |
+| cascade | 0.3+0.75 (+0.25, +0.45) | 15 each | circle r3 on you · circle r4.4 around the boss · lane 9×2.6 along your movement |
+| sweep2 | 0.3+0.9 (+0.35) | 13 each | sector r5.6 200° · sector r9 110° |
+| hammer_cross | 0.3+0.75 (+0.2, +0.4) | 14 +Burn | circle r2.6 on you · circle r4.2 around boss · 4 lanes 7×1.8 radiating from you |
+| slam / slam_delay / slam_vents | 0.35+0.8 / 0.75+1.25 / 0.35+0.85 | 16 / 17 / 15 (+9 vents) | tracked circles (vents ring the slam on the escape routes) |
+| sweep → lunge | 0.3+0.9 → 0.2+0.7 | 12 → 12 | sector r5.6 200° → lane w2.4 through your landing point |
+| wave / wave5 | 0.3+0.8 / 0.25+0.75 | 15 each | 3 / 5 lanes, waves 11 m/s pierce |
+| vents · summon(3) · arena ring | 0.3+1.0 · 0.25+1.0 · 1.2 | 9 · – · 10 | as before; summons ≤ 4 minions |
+| punish (flask) | 0.1+0.7 | 16 | tracked circle r3 |
 
-Tuning proxy (`tests/enemies.bossbot.test.js`: 0.28 s reaction, 7 m/s, real dash, no flasks, ~45 DPS): ≈ 78–94% of 120 HP per clear, ~95 s.
-The critic's omniscient dodge bot (exact shapes, zero latency) takes ~0 — expected for any fairly telegraphed boss.
+Measured (critic `critic_g_dun_fight.mjs` dodge bot, REACT 18/24 frames, 4 dungeon seeds): boss's own attacks dealt 0–41% (mean ≈ 19%)
+of max HP; the rest of the damage came from room lava (G). Headless replica (`criticbot.js`, tests/enemies.bossbot): greedy fleeing at
+0.3 s takes 120–135 boss damage / 120 s; a decal-reading planner at 0.25 s takes 15–37 → every pattern is avoidable by reading.
+
+### Hit reactions & feel hooks
+- Gun micro-freeze (`freezeT`/`hitFreezeT` set by GameWorld): AI + rig held ≤ 0.08 s, at most once per 0.15 s per enemy, never during
+  telegraph/active (keeps decal timers in sync).
+- Perfect-dodge probe data: every hitbox has `lockedShape`, `start`/`activeAt`, `end`; `sys.recentHitboxes` keeps the last 32 after expiry;
+  telegraph events carry `activeAt`; `evade` fires once per hitbox/projectile when the target is invulnerable inside it.
 
 ### Planets 2–3 (`planets.js`, ids from `src/world/planets.js`)
-Ilyth (arc/Shock): drowned_husk, tide_caster (arc orbs + `riptide` piercing tide lanes), shell_brute (140° frontal shell), glass_mite;
-boss stub `choir_leviathan`. Varn (void/Corrode): ink_husk, void_scribe (void orbs + `glyph_ring` — a ring around your position, safe in
-its eye), tome_brute, glyph_mite; boss stub `eclipsed_archivist`. Bosses reuse the Sovereign framework with re-elemented hits and
-planet minions; bespoke patterns are M3 work.
+Ilyth (arc/Shock): drowned_husk, **tide_caster** (brain `blinker`: kites with arc orbs + `riptide` lanes and *blinks* 6–8 m away through
+a 0.45 s destination decal when crowded), shell_brute (140° frontal shell), glass_mite. Boss `choir_leviathan` — signature **Tide Surge**:
+4 of 5 parallel 18 m lanes sweep across one after another (0.18 s apart) leaving one random gap.
+Varn (void/Corrode): ink_husk, void_scribe (`glyph_ring` around you — safe in its eye), **tome_brute** (`grasp`: 60° cone that *pulls*
+you toward it into pound range), glyph_mite. Boss `eclipsed_archivist` — signature **Eclipse Collapse**: a pulling ring (r5.2/2.4) around you,
+then its eye collapses 0.55 s later. Both bosses otherwise share the Sovereign framework with re-elemented hits and planet minions.
 
 ### Encounter director
 Depth is **0-based** (first floor = 0; `dungeonScene` passes `depth0 = layout.depth − 1` — keep it). Budget = 5 + 1.6·depth + 5·intensity + 1.5·waveIndex.
-Waves = min(3, 1 + ⌊depth/3⌋ + (intensity>0.6)). Elite rooms (`room.type === 'elite'` or `opts.elite`) always lead with an elite-capable enemy.
+Waves = min(3, 1 + ⌊depth/3⌋ + (intensity>0.6)), then capped: elite rooms ≤ 2 waves / ≤ 14 enemies, normal rooms ≤ 2 waves /
+8 + ⌊depth/2⌋ (≤ 12) enemies, spread across the waves. Elite rooms (`room.type === 'elite'` or `opts.elite`) always lead with an elite-capable enemy.
 Next wave after a ≥ 2 s rest beat once alive ≤ 30% of the wave (≥ 1), or after 28 s. Spawns: 0.9 s ground telegraph (+0.18 s per spawn),
 6.5–15 m from the player (relaxed to 4.9 / 3.3 m in small rooms), walkable, flow-field reachable, 1.8 m apart. Ranged ≤ 50%; ≤ 4 swarmlings.
 RNG = hash(seed, room id, depth) — compositions are stable regardless of prior play. `planet` accepts 1/2/3 or 'kharon'/'ilyth'/'varn'.
