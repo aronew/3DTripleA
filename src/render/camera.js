@@ -32,7 +32,7 @@ export class CameraRig {
     this.kick = new THREE.Vector3(); this.kickVel = new THREE.Vector3();
     this.occluders = []; this._ray = new THREE.Ray(); this._box = new THREE.Box3(); this._tmp = new THREE.Vector3(); this._tmp2 = new THREE.Vector3();
     this._raycaster = new THREE.Raycaster(); this._ndc = new THREE.Vector2(); this._plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    this._lookAt = new THREE.Vector3(); this._hitTmp = new THREE.Vector3(); this.focusTargets = [];
+    this._lookAt = new THREE.Vector3(); this._hitTmp = new THREE.Vector3(); this.playerOccluded = false; this.playerOccluder = null; this.focusTargets = [];
     this.events = o.events || null; this._unsub = [];
     if (this.events) {
       this._unsub.push(this.events.on('camera:shake', (p) => this.addTrauma(p?.strength ?? 0.3)));
@@ -78,16 +78,21 @@ export class CameraRig {
     // look-ahead toward aim (if explicitly aiming) blended with movement
     const ad = t.aimDir, v = t.moveVel || t.vel;
     let lx = 0, lz = 0;
-    if (ad && (t.aimSource === 'mouse' || t.aimSource === 'stick' || t.aimSource === 'virtual')) { lx += ad.x * 0.6; lz += ad.z * 0.6; }
+    const explicitAim = ad && (t.aimSource === 'mouse' || t.aimSource === 'stick' || t.aimSource === 'virtual');
+    if (explicitAim) { lx += ad.x * 0.6; lz += ad.z * 0.6; }
     if (v) { const sp = Math.hypot(v.x, v.z); if (sp > 0.1) { const k = Math.min(1, sp / 7) * 0.7; lx += (v.x / sp) * k; lz += (v.z / sp) * k; } }
     g.x += lx * this.lookAhead; g.z += lz * this.lookAhead;
+    // guns: lead the frame 3–4 m toward the aim so targets at range stay on screen (z weighted less: screen is wider than tall)
+    const lead = explicitAim ? (t.cameraAimLead || 0) : 0;
+    if (lead > 0) { const ad2 = Math.min(1, (t.aimDist ?? lead) / 6); g.x += ad.x * lead * ad2; g.z += ad.z * lead * 0.7 * ad2; }
     let dist = this.distance;
     const ft = this.frameTarget;
     if (ft && ft.alive !== false) {
       const dx = ft.pos.x - t.pos.x, dz = ft.pos.z - t.pos.z, sep = Math.hypot(dx, dz);
-      const w = Math.min(0.45, sep / 30 + 0.2);
+      // V1-07: frame wide — shift only part-way toward the boss and pull back generously so arena context stays visible
+      const w = Math.min(0.32, sep / 45 + 0.1);
       g.x = g.x + dx * w; g.z = g.z + dz * w;
-      dist = this.distance + Math.max(0, sep - 6) * 0.65; dist = Math.min(dist, this.distance * 1.45);
+      dist = this.distance * 1.12 + Math.max(0, sep - 4) * 0.95; dist = Math.min(dist, this.distance * 1.8);
     }
     if (this.bounds) { const b = this.bounds; g.x = Math.max(b.minX, Math.min(b.maxX, g.x)); g.z = Math.max(b.minZ, Math.min(b.maxZ, g.z)); }
     this._goalDist = dist;
@@ -113,6 +118,30 @@ export class CameraRig {
     this.trauma = Math.max(0, this.trauma - this.traumaDecay * dt);
     this._apply(dt);
     if (chars && this.occluders.length) this._updateOccluders(dt, chars);
+    if (chars) this._checkCharOcclusion(chars);
+  }
+  /** Is the player (chars[0]) hidden behind another character (boss, brute)? Sets this.playerOccluded. */
+  _checkCharOcclusion(chars) {
+    const p = chars[0]; this.playerOccluder = null;
+    if (p && p.alive !== false) {
+      const cam = this.camera.position, px = p.pos.x, py = 1.0, pz = p.pos.z;
+      const dx = px - cam.x, dy = py - cam.y, dz = pz - cam.z, L2 = dx * dx + dy * dy + dz * dz;
+      for (let i = 1; i < chars.length; i++) {
+        const e = chars[i]; if (!e || e.alive === false) continue;
+        const h = e.height || 2, r = (e.radius || 0.5) * 1.1;
+        if (h < 2.2 && e.kind !== 'boss') continue; // only large silhouettes can hide the hunter
+        // closest approach between the view ray and the enemy's vertical axis, sampled at 3 heights
+        for (const yy of [h * 0.3, h * 0.6, h * 0.9]) {
+          const ex = e.pos.x - cam.x, ey = yy - cam.y, ez = e.pos.z - cam.z;
+          const u = (ex * dx + ey * dy + ez * dz) / L2; if (u <= 0 || u >= 0.97) continue;
+          const qx = cam.x + dx * u - e.pos.x, qz = cam.z + dz * u - e.pos.z, qy = cam.y + dy * u - yy;
+          if (qx * qx + qz * qz < r * r && Math.abs(qy) < h * 0.35) { this.playerOccluder = e; break; }
+        }
+        if (this.playerOccluder) break;
+      }
+    }
+    const occ = !!this.playerOccluder;
+    if (occ !== this.playerOccluded) { this.playerOccluded = occ; this.events?.emit('player:occluded', { occluded: occ, by: this.playerOccluder }); }
   }
   _apply() {
     const c = this.camera, d = this.curDistance, p = this.pitch, y = this.yaw;
