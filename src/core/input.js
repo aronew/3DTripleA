@@ -9,7 +9,8 @@ export const DEFAULT_BINDINGS = {
   dash: ['Space', 'Pad0:0'],         // dodge dash    (Space / A)
   interact: ['KeyF', 'Pad0:2'],      // interact      (F / X)
   swap: ['Tab', 'Pad0:4'],           // swap weapon   (Tab / LB)
-  heal: ['KeyR', 'Pad0:1'],          // ember flask   (R / B)
+  heal: ['KeyH', 'Pad0:12'],         // ember flask   (H / D-pad up)
+  reload: ['KeyR', 'Pad0:1'],        // reload gun    (R / B)
   inventory: ['KeyI', 'Pad0:8'],
   map: ['KeyM', 'Pad0:13'],
   pause: ['Escape', 'Pad0:9'],
