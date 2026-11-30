@@ -4,6 +4,10 @@
 import * as THREE from 'three';
 
 const _m = new THREE.Vector3();
+// E's gun:fire vocabulary (src/fx/README.md)
+const FX_KIND = { bolt: 'rifle', burst: 'rifle', shot: 'rifle', rail: 'rifle', pellets: 'scatter', slug: 'cannon', grenade: 'launcher', well: 'launcher', beam: 'beam', blast: 'scatter', lance: 'beam' };
+export const fxKind = (k) => FX_KIND[k] || 'rifle';
+const VISUAL = { bolt: 'player_bolt', burst: 'player_bolt', shot: 'player_bolt', rail: 'player_ember_bolt', pellets: 'player_slug', slug: 'player_slug', grenade: 'player_ember_bolt', well: 'void_orb' };
 
 /** Lazily created per-weapon gun state. */
 export function gunState(p, w) {
@@ -35,7 +39,7 @@ export function fireShot(p, def, a, shot) {
   const w = p.weaponDef(a.weapon); const g = w?.gun ? gunState(p, w) : null;
   const cost = shot.ammo ?? 1;
   if (g && w.ammo && cost > 0) {
-    if (g.mag <= 0) { p.events?.emit('gun:empty', { entity: p, weapon: w.id }); a.dry = true; return false; }
+    if (g.mag <= 0) { p.events?.emit('gun:dry', { entity: p, weapon: w.id }); a.dry = true; return false; }
     g.mag = Math.max(0, g.mag - cost);
   }
   const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
@@ -53,12 +57,14 @@ export function fireShot(p, def, a, shot) {
     const pr = p.world.spawnProjectile({
       owner: p, team: 'player', kind: shot.kind, x: mz.x, z: mz.z, y: mz.y, dirX: dx, dirZ: dz, speed: shot.speed, radius: shot.radius,
       range, pierce: shot.pierce ?? 0, wallRadius: shot.wallRadius, hit: n > 1 ? { ...base, tags: base.tags } : base, falloff: shot.falloff,
-      arc: shot.arc, explodeAtEnd: shot.explodeAtEnd, onImpact: shot.explode || shot.well ? (proj, world) => impact(p, def, a, shot, proj, world) : null,
+      arc: shot.arc, explodeAtEnd: shot.explodeAtEnd, visual: VISUAL[shot.kind], onImpact: shot.explode || shot.well ? (proj, world) => impact(p, def, a, shot, proj, world) : null,
     });
     pr.attackId = def.id; pr.onHitEntity = onHit;
   }
   if (def.kind === 'light' || def.kind === 'heavy') p.procs.trigger('ranged_shot', { hit: base, pos: p.pos });
-  p.events?.emit('gun:fire', { entity: p, weapon: a.weapon, muzzle: mz, dir: { x: fx, z: fz }, kind: shot.kind, attackId: def.id, pellets: n, spread, range, empowered: !!g?.empowered });
+  const free = p.world.collision.raycast ? p.world.collision.raycast(p.pos.x, p.pos.z, fx, fz, range) : range;
+  p.events?.emit('gun:fire', { entity: p, weapon: a.weapon, muzzle: mz, dir: { x: fx, y: 0, z: fz }, kind: fxKind(shot.kind), shot: shot.kind, element: base.element, attackId: def.id,
+    pellets: n > 1 ? n : undefined, spread: n > 1 ? spread : undefined, range, to: { x: p.pos.x + fx * free, y: mz.y, z: p.pos.z + fz * free }, hit: base, empowered: !!g?.empowered });
   const rk = def.recoil ?? 0.05; if (rk) p.events?.emit('camera:kick', { dir: { x: -fx, z: -fz }, strength: rk });
   return true;
 }
@@ -101,13 +107,13 @@ export function beamFrame(p, def, a) {
     if (g.empowered) hit.damage = Math.round(hit.damage * (1 + g.empowered.damagePct / 100));
     if (S.corrodeEvery && a.beamTicks % S.corrodeEvery === 0) hit.status = { id: 'corrode', stacks: 1 };
     p.world.spawnHitbox({ owner: p, team: 'player', shape: { type: 'capsule', len, radius: S.radius, fwd: 0.6 }, duration: 1 / 60, attackId: def.id, weapon: a.weapon, hit, onHit: p._onHitCb || (p._onHitCb = (t, r, box) => p._onHitConfirm(t, r, box)) });
-    p.events?.emit('gun:fire', { entity: p, weapon: a.weapon, muzzle: mz, dir: { x: fx, z: fz }, kind: 'beam', attackId: def.id, range: len });
+    p.events?.emit('gun:fire', { entity: p, weapon: a.weapon, muzzle: mz, dir: { x: fx, y: 0, z: fz }, kind: 'beam', element: 'void', attackId: def.id, range: len, to: { x: to.x, y: to.y, z: to.z }, hit });
   }
   if (g.heat >= w.heat.max) { g.heat = w.heat.max; overheat(p, w, g); endBeam(p, a); return false; }
   return true;
 }
 function rampMult(S, a) { return 1 + (S.ramp.mult - 1) * Math.min(1, (a.sustainF || 0) / 60 / S.ramp.time); }
-function endBeam(p, a) { if (!a.beamEnded) { a.beamEnded = true; p.events?.emit('gun:beamEnd', { entity: p, weapon: a.weapon }); } }
+function endBeam(p, a) { if (!a.beamEnded) { a.beamEnded = true; p.events?.emit('gun:beam:stop', { entity: p, weapon: a.weapon }); } }
 
 export function overheat(p, w, g) {
   g.overheated = true; p.events?.emit('gun:overheat', { entity: p, weapon: w.id });
@@ -135,6 +141,7 @@ export function startReload(p, w, forced = false) {
   p.reload = { f: 0, frames, perfect, jammed: false, weapon: w.id, kind: w.heat ? 'vent' : 'mag', forced };
   p.atk = null; p.charge = null; p._setState('reload');
   p.events?.emit('reload:start', { entity: p, weapon: w.id, frames, perfect, kind: p.reload.kind, mag: g.mag });
+  p.events?.emit('gun:reload', { entity: p, weapon: w.id, kind: p.reload.kind, frames });
 }
 
 /** Active-reload input: returns 'perfect' | 'jam' | null. */

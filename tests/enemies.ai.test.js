@@ -130,7 +130,7 @@ describe('round 2: poise flinch, commit window, gap closers, mirror, evade', () 
     const e = h.spawn('husk', 0, 2.5); let flinches = 0, prev = e.state, telegraphs = 0;
     h.events.on('telegraph', (p) => { if (p.entity === e) telegraphs++; });
     for (let i = 0; i < 600; i++) { // 10 shots/s, 4 poise each (sidearm-like)
-      if (i % 6 === 0 && e.alive) e.takeHit({ damage: 0.0001, dir: { x: 0, z: 1 }, element: 'arc', poiseDamage: 4, tags: ['projectile'] });
+      if (i % 6 === 0 && e.alive) e.takeHit({ damage: 0, dir: { x: 0, z: 1 }, element: 'arc', poiseDamage: 4, tags: ['projectile'] });
       h.step(); if (e.state === 'flinch' && prev !== 'flinch') flinches++; prev = e.state;
     }
     expect(flinches).toBeGreaterThan(0); expect(flinches).toBeLessThan(10); expect(telegraphs).toBeGreaterThan(1);

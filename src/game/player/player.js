@@ -14,7 +14,7 @@ import { WEAPONS, SIDEARM, DEFAULT_LOADOUT, attackFrames, firstLight } from '../
 import { createWeaponModel, disposeObject } from '../weapons/models.js';
 import { PLAYER_TUNING } from './tuning.js';
 import { GUNS, GUN_BASH } from '../weapons/guns.js';
-import { gunState, hasAmmo, fireShot, beamFrame, coolGuns, needsReload, startReload, reloadPress, finishReload, muzzle } from './gunKit.js';
+import { gunState, hasAmmo, fireShot, beamFrame, coolGuns, needsReload, startReload, reloadPress, finishReload, muzzle, fxKind } from './gunKit.js';
 import { defaultCombatStats, applyMetaStats } from './stats.js';
 import { ProcRuntime } from '../combat/procs.js';
 
@@ -345,7 +345,8 @@ export class Player {
     if (def.shots) for (const sh of def.shots) if (f === W + (sh.at || 0) && !a.dry) fireShot(this, def, a, sh);
     if (f === W && def.gunFire) {
       const mz = muzzle(this, 0.7, 1.2, {});
-      this.events?.emit('gun:fire', { entity: this, weapon: a.weapon, muzzle: mz, dir: { x: Math.sin(this.facing), z: Math.cos(this.facing) }, kind: def.gunFire.kind, attackId: def.id, range: def.hitboxes?.[0]?.shape.len ?? def.swing?.radius });
+      const rng = def.hitboxes?.[0]?.shape.len ?? def.swing?.radius ?? 4, fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+      this.events?.emit('gun:fire', { entity: this, weapon: a.weapon, muzzle: mz, dir: { x: fx, y: 0, z: fz }, kind: fxKind(def.gunFire.kind), shot: def.gunFire.kind, element: def.hitboxes?.[0]?.hit.element, attackId: def.id, range: rng, to: { x: this.pos.x + fx * rng, y: mz.y, z: this.pos.z + fz * rng } });
       if (def.recoil) this.events?.emit('camera:kick', { dir: { x: -Math.sin(this.facing), z: -Math.cos(this.facing) }, strength: def.recoil });
     }
     if (f === W) {

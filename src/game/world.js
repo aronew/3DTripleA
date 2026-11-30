@@ -192,7 +192,7 @@ export class GameWorld {
       speed: def.speed ?? 20, radius: def.radius ?? 0.2, range: def.range ?? 15, traveled: 0, hit: def.hit,
       pierce: def.pierce ?? 0, hitSet: new Set(), alive: true, element: def.element || def.hit?.element || 'physical',
       wallRadius: def.wallRadius ?? Math.min(0.15, def.radius ?? 0.2), onImpact: def.onImpact || null, mesh: null, age: 0, width: def.width ?? 0,
-      falloff: def.falloff || null, arc: def.arc || 0, baseY: def.y ?? 1.1, explodeAtEnd: !!def.explodeAtEnd,
+      falloff: def.falloff || null, arc: def.arc || 0, baseY: def.y ?? 1.1, explodeAtEnd: !!def.explodeAtEnd, visual: def.visual, pos: new THREE.Vector3(),
     };
     const l = Math.hypot(p.dirX, p.dirZ) || 1; p.dirX /= l; p.dirZ /= l;
     p.mesh = def.mesh || this.ctx?.fx?.createProjectileVisual?.(p) || this._defaultProjectileMesh(p);
@@ -242,6 +242,7 @@ export class GameWorld {
         if (p.alive && p.traveled >= p.range) this._killProjectile(p, p.explodeAtEnd);
       }
       if (p.alive && p.arc) { const u = Math.min(1, p.traveled / p.range); p.y = p.baseY * (1 - u) + 0.3 * u + p.arc * 4 * u * (1 - u); }
+      p.pos.set(p.x, p.y, p.z);
       if (p.alive && p.mesh) p.mesh.position.set(p.x, p.y, p.z);
     }
     let w = 0; for (const p of this.projectiles) if (p.alive) this.projectiles[w++] = p; this.projectiles.length = w;

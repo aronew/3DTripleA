@@ -11,6 +11,7 @@ Environment cohesion · Materials · Lighting · VFX · UI hierarchy · Audio ·
 ## Defects
 | ID | Sev | Area | Description | Repro | Owner | Status | Evidence |
 |---|---|---|---|---|---|---|---|
+| L-01 | S3 | World | Dashed critical-path guide line reads as yellow road markings, breaks the ancient-ruin tone | dungeon varn seed7 r1 | G | open | captures/tmp/g_after/g_dun_varn_r1.png |
 | G1-01 | S2 | Input | Hammer discards dash/attack pressed during windup (buffer 150 ms < earliest cancel f20) | lab, hammer, attack then dash k=1..10 | A | open | captures/tmp/critic_g/resp.json |
 | G1-02 | S2 | Enemies | Fodder stunlocked by any hit (flinch on dmg>0); masher bot clears 13-pack losing 40 HP; husks/swarmlings deal 0 dmg | critic_g_crowd.mjs CROWD_MODE=fight | C | open | critic_g/dun_fight_mash.json |
 | G1-03 | S2 | Boss | Anvil Sovereign trivial: dodge bot takes 0 boss dmg in P1–P2; static shapes, long gaps, no tracking/feints | critic_g_dun_fight.mjs ROOMS=8 BOT=dodge | C | open | critic_g/dun_fight_boss.json |
@@ -24,13 +25,13 @@ Environment cohesion · Materials · Lighting · VFX · UI hierarchy · Audio ·
 | G1-11 | S4 | Determinism | Encounter compositions depend on prior play (director RNG forks shared rng) | seed 3 room 2 | C/G | open | report |
 | G1-12 | S4 | Feel | Light attacks give 0 camera trauma | cam.json | A | open | critic_g/cam.json |
 | G1-13 | S4 | Input | Dash into wall consumes charge, 0 m | resp.json dashWall | A | open | critic_g/resp.json |
-| G1-14 | S4 | Camera | Dungeon camera unbounded (void below south walls); manual-mode cam advances once per step | sheet_occl.png | G | open | critic_g/sheet_occl.png |
-| G1-15 | S4 | Events | boss:defeated emitted twice | boss.js:163 / dungeonScene.js:198 | C/G | open | report |
+| G1-14 | S4 | Camera | Dungeon camera unbounded (void below south walls); manual-mode cam advances once per step | sheet_occl.png | G | fixed-pending-review (G) | critic_g/sheet_occl.png |; g_after/
+| G1-15 | S4 | Events | boss:defeated emitted twice | boss.js:163 / dungeonScene.js:198 | C/G | fixed-pending-review (G) | report |; dungeonScene listens to C
 | G1-16 | S4 | Tooling | __game.stats().drawCalls reported only last (post) pass | stats() | Lead | fixed | renderer.info.autoReset=false + per-frame reset |
 | G1-17 | S4 | FX | Telegraph decals linger ~4 frames after hit lands | sheet_husk.png | E | fixed-pending-review (E) | critic_g/sheet_husk.png |; after: e_g117_after_sheet.png
 | V1-01 | S1 | FX | Telegraph fill near-opaque orange (brute slam ~35% screen) buries player/enemies | lab, enemies=brute:1, fight | E | fixed-pending-review (E) | captures/tmp/critic_v_lab_08.png |; after: e_v101_before_after.png
 | V1-02 | S1 | Character | Warden unreadable at gameplay distance: grey cone, hairline cyan, vanishes under boss | dungeon kharon seed3 r0; boss | B (+D occlusion silhouette) | fixed-pending-review (B) | critic_v_dun_kharon_r0.png, critic_v_boss_27.png |; after: captures/tmp/b_before_after_crowd.png
-| V1-03 | S2 | World | Generated dungeon rooms near-empty/flat; wall faces unseen; props barely used; Varn walls = floor texture; bare boss arenas | dungeon varn seed3 teleportToRoom(1/4/8) | G + D | open | critic_v_dun_sheet.jpg |
+| V1-03 | S2 | World | Generated dungeon rooms near-empty/flat; wall faces unseen; props barely used; Varn walls = floor texture; bare boss arenas | dungeon varn seed3 teleportToRoom(1/4/8) | G + D | partial (G+D: walls/props/atmosphere landed; rooms still floor-dominated at gameplay camera) | critic_v_dun_sheet.jpg |; after: captures/tmp/g_after/
 | V1-04 | S2 | Palette | One orange for enemy eyes/projectiles, player hits, braziers, lava; player FX white/gold not cyan | crowd capture | E (player FX), B/C (enemy emissive) | fixed-pending-review (E) | critic_v_crowd2_03.png |; after: e_v104_before_after.png
 | V1-05 | S2 | Character | Boss/enemy hit flash floods mesh flat orange (albedo override) | kharon seed3 boss, attack | B (setTint) | fixed-pending-review (B) | critic_v_boss_27.png |; after: captures/tmp/b_before_after_flash.png
 | V1-06 | S2 | Animation | Run reads as gliding; no stride visible under cloak; glaive carried horizontal | lab run | B (+A carry state) | fixed-pending-review (B) | critic_v_motion_run_zoom.jpg |; after: captures/tmp/b_strip_run.png
