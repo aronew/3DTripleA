@@ -14,6 +14,11 @@ describe('shop', () => {
     for (const e of a.items) expect(e.item.rarity).not.toBe('common');
     expect(generateShop('p', { extraSlots: 2 }).items).toHaveLength(6);
   });
+  it('shop stocks gun primaries', () => {
+    const seen = new Set();
+    for (let v = 0; v < 40; v++) for (const e of generateShop('g', { visit: v, unlocked: ['scatter_cannon', 'void_lance'] }).items) seen.add(e.item.baseId);
+    for (const g of ['ember_rifle', 'scatter_cannon', 'void_lance']) expect(seen.has(g)).toBe(true);
+  });
   it('prices scale with rarity and level; sell < buy', () => {
     const lo = createItem({ baseId: 'ember_glaive', level: 1 }); const hi = createItem({ baseId: 'ember_glaive', level: 10, rarity: 'rare' });
     expect(priceOf(hi)).toBeGreaterThan(priceOf(lo)); expect(sellValue(hi)).toBeLessThan(priceOf(hi)); expect(sellValue(lo)).toBeGreaterThan(0);

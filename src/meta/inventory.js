@@ -82,6 +82,8 @@ export const STAT_KEYS = [
   'heavyChargeSpeedPct', 'physicalDamagePct', 'emberDamagePct', 'arcDamagePct', 'voidDamagePct', 'rangedDamagePct',
   'vsBurnPct', 'vsShockPct', 'vsCorrodePct', 'statusDurationPct', 'lifeOnKill', 'scripFindPct', 'luck', 'dashCharges',
   'flaskCharges', 'flaskHealPct',
+  // gun keys (hybrid combat) → output `gun` block
+  'magSizePct', 'reloadSpeedPct', 'perfectReloadPct', 'pierce', 'pellets', 'beamRampPct', 'heatCapacityPct',
 ];
 export const STAT_LABELS = {
   damagePct: 'Damage', attackSpeedPct: 'Attack speed', critChance: 'Crit chance', critDamage: 'Crit damage', maxHp: 'Max HP',
@@ -90,6 +92,8 @@ export const STAT_LABELS = {
   rangedDamagePct: 'Sidearm damage', vsBurnPct: 'Damage vs Burning', vsShockPct: 'Damage vs Shocked', vsCorrodePct: 'Damage vs Corroded',
   statusDurationPct: 'Status duration', lifeOnKill: 'Heal on kill', scripFindPct: 'Scrip found', luck: 'Luck', dashCharges: 'Dash charges',
   flaskCharges: 'Flask charges', flaskHealPct: 'Flask healing',
+  magSizePct: 'Magazine size', reloadSpeedPct: 'Reload speed', perfectReloadPct: 'Perfect reload bonus', pierce: 'Pierce', pellets: 'Pellets',
+  beamRampPct: 'Beam ramp', heatCapacityPct: 'Heat capacity',
   'weapon.damage': 'Weapon damage', 'weapon.attackSpeed': 'Weapon speed', 'weapon.critChance': 'Weapon crit', 'weapon.poiseDamage': 'Weapon poise', 'weapon.dps': 'Est. DPS',
 };
 const PERCENT_FRACTION_KEYS = new Set(['critChance', 'critDamage', 'weapon.critChance']);
@@ -174,6 +178,16 @@ export function computePlayerStats(baseStats = {}, equipped = {}, boons = []) {
     flaskCharges: Math.max(0, Math.round(base.flaskCharges + sum.flaskCharges)),
     flaskHeal: +(base.flaskHeal * (1 + pct('flaskHealPct'))).toFixed(4),
     lifeOnKill: sum.lifeOnKill, scripFindPct: sum.scripFindPct, luck: sum.luck,
+    // Gun modifiers — apply to the equipped gun primary (A: src/game/player/stats.js / gunKit.js).
+    gun: {
+      magSizeMult: +(1 + pct('magSizePct')).toFixed(4),            // ammo.size × (round, min 1)
+      reloadSpeed: +(1 + pct('reloadSpeedPct')).toFixed(4),         // reloadFrames / reloadSpeed (scale perfect window with it)
+      perfectReloadDamagePct: sum.perfectReloadPct,                 // added to ammo/heat perfectBonus.damagePct
+      extraPierce: Math.round(sum.pierce),                          // + shot.pierce (non-rail shots)
+      extraPellets: Math.round(sum.pellets),                        // + shot.pellets on 'pellets' shots
+      beamRampMult: +(1 + pct('beamRampPct')).toFixed(4),           // ramp.mult' = 1 + (ramp.mult − 1) × beamRampMult
+      heatCapacityMult: +(1 + pct('heatCapacityPct')).toFixed(4),   // heat.max × heatCapacityMult
+    },
     weapon, sidearm: sidearm ? { ...sidearm, critChance: +clamp(globalCrit + sidearm.critChance, 0, 0.75).toFixed(4) } : null,
     procs, tags, raw: sum,
   };

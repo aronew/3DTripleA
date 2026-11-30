@@ -20,6 +20,6 @@ export default async function ({ page }) {
     out.bossFraming = fr; g.enemies.toggleAI(true);
     return out;
   });
-  fs.writeFileSync('captures/tmp/critic_g/cam.json', JSON.stringify(r, null, 1));
+  fs.writeFileSync((process.env.CG_OUT || 'captures/tmp/critic_g') + '/cam.json', JSON.stringify(r, null, 1));
   console.log(JSON.stringify(r));
 }

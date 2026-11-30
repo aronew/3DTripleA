@@ -47,6 +47,23 @@ export const BASE_ITEMS = {
     stats: { damage: 11, attackSpeed: 1.2, critChance: 0.07, poiseDamage: 0.7, range: 9.0 }, tags: ['arc', 'ranged'],
     flavor: 'Returns to the hand like a tide to the shore. Usually.',
   },
+  // ---- gun primaries (hybrid combat: guns have equal depth to melee). attackSpeed 1.0 = A's authored fire cadence.
+  // Base tags gate gun affixes: 'gun' (all guns), 'mag' (magazine + active reload), 'pellets' (spread shot), 'beam' (heat + ramp).
+  ember_rifle: {
+    slot: 'weapon', name: 'Ember Rifle', archetype: 'rifle', element: 'ember', implemented: true, unlock: 'default',
+    stats: { damage: 10, attackSpeed: 1.0, critChance: 0.06, poiseDamage: 0.6, range: 22 }, tags: ['ember', 'ranged', 'gun', 'mag'],
+    flavor: 'A long capacitor barrel that fires slivers of molten slag. Load it hot.',
+  },
+  scatter_cannon: {
+    slot: 'weapon', name: 'Scatter Cannon', archetype: 'scatter', element: 'physical', implemented: true, unlock: 'scatter_cannon',
+    stats: { damage: 7, attackSpeed: 1.0, critChance: 0.03, poiseDamage: 1.3, range: 8 }, tags: ['heavy', 'ranged', 'gun', 'mag', 'pellets'],
+    flavor: 'Six shells, each a fistful of reactor shrapnel. Conversations end quickly.',
+  },
+  void_lance: {
+    slot: 'weapon', name: 'Void Lance', archetype: 'lance', element: 'void', implemented: true, unlock: 'void_lance',
+    stats: { damage: 4, attackSpeed: 1.0, critChance: 0.04, poiseDamage: 0.5, range: 9 }, tags: ['void', 'ranged', 'gun', 'beam'],
+    flavor: 'A beam that grows hungrier the longer it touches something. Mind the heat.',
+  },
   // ---- sidearms ----
   arc_pistol: {
     slot: 'sidearm', name: 'Arc Pistol', archetype: 'pistol', element: 'arc', implemented: true, unlock: 'default',

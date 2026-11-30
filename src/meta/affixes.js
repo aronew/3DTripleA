@@ -3,8 +3,9 @@
 //  - kind:'proc'  → a behaviour the combat code implements: { trigger, effect, ...params }. Rolled `value` fills `param`.
 // Fields: tiers [[min,max], ...] (tier index grows with item level), slots allowed, weight, tags (build synergies:
 // ember/arc/void/heavy/dash/ranged/light), group (no two affixes from the same group on one item),
-// exclusive (proc affixes; capped per item by RARITY_INFO.maxProcs), minRarity.
-import { rarityRank } from './items.js';
+// exclusive (proc affixes; capped per item by RARITY_INFO.maxProcs), minRarity,
+// baseTags (optional: item base must carry at least one of these tags — used for gun-only affixes).
+import { rarityRank, getBase } from './items.js';
 
 const W = ['weapon'], WS = ['weapon', 'sidearm'], WRC = ['weapon', 'relic', 'charm'];
 
@@ -33,6 +34,22 @@ export const AFFIXES = [
   { id: 'luck', kind: 'stat', name: 'Fortunate', text: '+{v} Luck', stat: 'luck', tiers: [[3, 5], [6, 9], [10, 15]], slots: ['charm', 'relic'], weight: 5, tags: [], group: 'luck' },
   { id: 'dash_charge', kind: 'stat', name: 'Phasing', text: '+{v} dash charge', stat: 'dashCharges', tiers: [[1, 1]], slots: ['armor', 'charm'], weight: 2, tags: ['dash'], group: 'dashc', minRarity: 'mythic' },
   { id: 'flask_charge', kind: 'stat', name: 'Brimming', text: '+{v} Ember flask charge', stat: 'flaskCharges', tiers: [[1, 1]], slots: ['armor', 'charm'], weight: 3, tags: ['ember'], group: 'flaskc', minRarity: 'rare' },
+
+  // ---------------- gun affixes (weapon slot, gated by base tags; consumed via stats.gun — see README) ----------------
+  { id: 'fire_rate', kind: 'stat', name: 'Rapid', text: '+{v}% fire rate', stat: 'attackSpeedPct', tiers: [[4, 6], [7, 10], [11, 15]], slots: W, baseTags: ['gun'], weight: 10, tags: ['ranged'], group: 'atkspd' },
+  { id: 'mag_size', kind: 'stat', name: 'Drum-fed', text: '+{v}% magazine size', stat: 'magSizePct', tiers: [[15, 20], [21, 30], [31, 45]], slots: W, baseTags: ['mag'], weight: 9, tags: ['ranged'], group: 'mag' },
+  { id: 'reload_speed', kind: 'stat', name: 'Slick', text: '+{v}% reload speed', stat: 'reloadSpeedPct', tiers: [[8, 12], [13, 18], [19, 26]], slots: W, baseTags: ['mag'], weight: 9, tags: ['ranged'], group: 'reload' },
+  { id: 'perfect_reload', kind: 'stat', name: 'Gunsmith\'s', text: 'Perfect reload/vent bonus +{v}% damage', stat: 'perfectReloadPct', tiers: [[8, 12], [13, 20], [21, 30]], slots: W, baseTags: ['gun'], weight: 8, tags: ['ranged'], group: 'perfect' },
+  { id: 'pierce', kind: 'stat', name: 'Piercing', text: 'Shots pierce +{v} enemy', stat: 'pierce', tiers: [[1, 1], [1, 1], [2, 2]], slots: W, baseTags: ['mag'], weight: 6, tags: ['ranged'], group: 'pierce', minRarity: 'refined' },
+  { id: 'pellet_count', kind: 'stat', name: 'Wide-bore', text: '+{v} pellets per shell', stat: 'pellets', tiers: [[1, 1], [1, 2], [2, 3]], slots: W, baseTags: ['pellets'], weight: 8, tags: ['ranged', 'heavy'], group: 'pellets' },
+  { id: 'beam_ramp', kind: 'stat', name: 'Hungering', text: 'Beam ramp-up damage +{v}%', stat: 'beamRampPct', tiers: [[10, 15], [16, 24], [25, 35]], slots: W, baseTags: ['beam'], weight: 9, tags: ['void'], group: 'ramp' },
+  { id: 'heat_capacity', kind: 'stat', name: 'Heatsinked', text: '+{v}% heat capacity', stat: 'heatCapacityPct', tiers: [[10, 15], [16, 24], [25, 35]], slots: W, baseTags: ['beam'], weight: 9, tags: [], group: 'heat' },
+  { id: 'reload_ignite', kind: 'proc', exclusive: true, name: 'Incendiary', text: 'Perfect reload: the next magazine applies {v} Burn per hit', param: 'stacks', tiers: [[1, 1], [1, 1], [2, 2]], slots: W, baseTags: ['mag'], weight: 5, tags: ['ember', 'ranged'], group: 'reload_proc', minRarity: 'refined',
+    proc: { trigger: 'perfect_reload', effect: 'empower_status', status: 'burn' } },
+  { id: 'last_round', kind: 'proc', exclusive: true, name: 'Finale', text: 'The last round of a magazine deals +{v}% damage and staggers', param: 'damagePct', tiers: [[60, 80], [81, 110], [111, 150]], slots: W, baseTags: ['mag'], weight: 5, tags: ['ranged', 'heavy'], group: 'mag_proc', minRarity: 'rare',
+    proc: { trigger: 'last_round', effect: 'empower_shot', poiseDamagePct: 100 } },
+  { id: 'vent_nova', kind: 'proc', exclusive: true, name: 'Venting', text: 'Overheating or venting releases a Void nova ({v} damage, Corrodes)', param: 'damage', tiers: [[20, 30], [31, 45], [46, 65]], slots: W, baseTags: ['beam'], weight: 5, tags: ['void'], group: 'heat_proc', minRarity: 'refined',
+    proc: { trigger: 'overheat', effect: 'nova', element: 'void', status: 'corrode', radius: 3 } },
 
   // ---------------- proc affixes (change play) ----------------
   { id: 'combo_ignite', kind: 'proc', exclusive: true, name: 'Kindling', text: 'Light combo finisher ignites: applies {v} Burn', param: 'stacks', tiers: [[1, 1], [2, 2], [3, 3]], slots: W, weight: 6, tags: ['ember', 'light'], group: 'finisher', minRarity: 'refined',
@@ -70,10 +87,13 @@ export const AFFIX_BY_ID = Object.fromEntries(AFFIXES.map((a) => [a.id, a]));
 export const getAffix = (id) => AFFIX_BY_ID[id] || null;
 
 /** Affix defs allowed on an item of this slot/rarity. */
-export function eligibleAffixes(slot, rarity) {
+export function eligibleAffixes(slot, rarity, baseId = null) {
   const rr = rarityRank(rarity);
-  return AFFIXES.filter((a) => a.slots.includes(slot) && rr >= rarityRank(a.minRarity || 'common'));
+  const btags = getBase(baseId)?.tags || [];
+  return AFFIXES.filter((a) => a.slots.includes(slot) && rr >= rarityRank(a.minRarity || 'common') && baseAllows(a, btags));
 }
+/** Affixes with `baseTags` need the base to carry one of them (gun-only affixes). */
+export const baseAllows = (def, baseTags) => !def.baseTags || def.baseTags.some((t) => baseTags.includes(t));
 
 /** Highest tier available at a level (+1 for mythic/relic), capped by table length. */
 export function maxTierFor(def, level, rarity) {
@@ -94,11 +114,11 @@ export function rollAffix(rng, def, level, rarity) {
  * Pick `count` affixes for an item obeying: slot, minRarity, unique group, proc cap (maxProcs), and
  * relic rarity must carry a signature proc. Returns array of {id, tier, value}.
  */
-export function rollAffixSet(rng, { slot, rarity, level, count, maxProcs, existing = [], exclude = [] }) {
+export function rollAffixSet(rng, { slot, rarity, level, count, maxProcs, existing = [], exclude = [], baseId = null }) {
   const out = existing.map((a) => ({ ...a }));
   const usedGroups = new Set(out.map((a) => getAffix(a.id)?.group));
   let procs = out.filter((a) => getAffix(a.id)?.exclusive).length;
-  const pool = eligibleAffixes(slot, rarity);
+  const pool = eligibleAffixes(slot, rarity, baseId);
   const canTake = (d) => !exclude.includes(d.id) && !usedGroups.has(d.group) && (!d.exclusive || procs < maxProcs);
   const take = (d) => { out.push(rollAffix(rng, d, level, rarity)); usedGroups.add(d.group); if (d.exclusive) procs++; };
   if (rarity === 'relic' && !out.some((a) => getAffix(a.id)?.signature)) {
@@ -120,9 +140,10 @@ export function formatAffix(a) {
 }
 
 /** Validate an affix instance against its def (used by save repair). */
-export function isValidAffix(a, slot) {
+export function isValidAffix(a, slot, baseId = null) {
   const def = a && getAffix(a.id);
   if (!def || !def.slots.includes(slot)) return false;
+  if (def.baseTags && !baseAllows(def, getBase(baseId)?.tags || [])) return false;
   const t = def.tiers[a.tier]; if (!t) return false;
   return Number.isFinite(a.value) && a.value >= t[0] && a.value <= t[1];
 }

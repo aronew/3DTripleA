@@ -68,8 +68,8 @@ export default async function ({ page }) {
         boss: b ? { hp: Math.round(b.hp), maxHp: b.maxHp, phase: b.phase, alive: b.alive, arena: b.arena } : null, enemiesLeft: sys.list.filter((e) => e.alive).map((e) => e.id + '@' + e.pos.x.toFixed(1) + ',' + e.pos.z.toFixed(1) + ':' + e.state), state: D.roomStates()[room].state };
     }, { room, bot, god, secs });
     results.push(res);
-    if (shots) { await page.evaluate(() => window.__game.step(1)); await page.screenshot({ path: `captures/tmp/critic_g/dun_${tag}_room${room}_end.png` }); }
+    if (shots) { await page.evaluate(() => window.__game.step(1)); await page.screenshot({ path: `${process.env.CG_OUT || 'captures/tmp/critic_g'}/dun_${tag}_room${room}_end.png` }); }
     console.log(JSON.stringify(res).slice(0, 1800));
   }
-  fs.writeFileSync(`captures/tmp/critic_g/dun_fight_${tag}.json`, JSON.stringify(results, null, 1));
+  fs.writeFileSync(`${process.env.CG_OUT || 'captures/tmp/critic_g'}/dun_fight_${tag}.json`, JSON.stringify(results, null, 1));
 }

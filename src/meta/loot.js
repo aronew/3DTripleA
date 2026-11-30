@@ -68,7 +68,7 @@ export function generateItem(rng, { level = 1, rarity = 'common', slot = null, b
   }
   const base = getBase(baseId);
   const info = RARITY_INFO[rarity];
-  const affixes = rollAffixSet(rng, { slot: base.slot, rarity, level, count: info.affixes, maxProcs: info.maxProcs });
+  const affixes = rollAffixSet(rng, { slot: base.slot, baseId, rarity, level, count: info.affixes, maxProcs: info.maxProcs });
   let element = base.element;
   // Weapons/sidearms of rare+ may be attuned to another element — a real playstyle change.
   if ((base.slot === 'weapon' || base.slot === 'sidearm') && rarityRank(rarity) >= 2 && rng.chance(0.25)) {

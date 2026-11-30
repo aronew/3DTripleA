@@ -18,7 +18,7 @@ export default async function ({ page }) {
     };
     const sweep = (name, type, id, ex, ez, moves, ks) => {
       const A = activeAt(type, id, ex, ez); const res = { A, rows: {} };
-      for (const [mn, mv] of Object.entries(moves)) res.rows[mn] = ks.map((k) => { const t = trial(type, id, ex, ez, mv, k, { A, stopMoveAfterDash: true }); return `${k}:${t.dmg ? 'X' + t.dmg + '@' + t.hitF : '.'}`; }).join(' ');
+      for (const [mn, mv] of Object.entries(moves)) res.rows[mn] = ks.map((k) => { const t = trial(type, id, ex, ez, mv, k, { A, stopMoveAfterDash: true }); return `${k}:${t.dmg ? 'X' + t.dmg + '@' + t.hitF : '.'}${t.ev ? 'e' : ''}`; }).join(' ');
       // control: no dash
       fresh(); { const t = trial(type, id, ex, ez, [0, 0], -999, { A }); res.noDash = t; }
       return res;
@@ -34,6 +34,6 @@ export default async function ({ page }) {
     // charge where the dash is pressed relative to the brute reaching the player (A + ~40)
     return out;
   });
-  fs.writeFileSync('captures/tmp/critic_g/dodge.json', JSON.stringify(r, null, 1));
+  fs.writeFileSync((process.env.CG_OUT || 'captures/tmp/critic_g') + '/dodge.json', JSON.stringify(r, null, 1));
   for (const [k, v] of Object.entries(r)) { console.log(k, 'active@', v.A, 'noDash', JSON.stringify(v.noDash)); for (const [m, s] of Object.entries(v.rows)) console.log('   ', m.padEnd(8), s); }
 }

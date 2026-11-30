@@ -50,6 +50,6 @@ export default async function ({ page }) {
     g.enemies.toggleAI(true);
     return out;
   });
-  fs.writeFileSync('captures/tmp/critic_g/attacks.json', JSON.stringify(r, null, 1));
+  fs.writeFileSync((process.env.CG_OUT || 'captures/tmp/critic_g') + '/attacks.json', JSON.stringify(r, null, 1));
   console.log(JSON.stringify(r, null, 0).slice(0, 200));
 }

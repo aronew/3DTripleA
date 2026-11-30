@@ -60,7 +60,7 @@ export function forgeReroll(item, index, wallet, rng) {
   if (!canAfford(wallet, cost)) return { ok: false, reason: 'cost', cost };
   const rest = item.affixes.filter((_, i) => i !== index);
   const info = RARITY_INFO[item.rarity];
-  const opts = { slot: item.slot, rarity: item.rarity, level: item.level, count: item.affixes.length, maxProcs: info.maxProcs, existing: rest };
+  const opts = { slot: item.slot, baseId: item.baseId, rarity: item.rarity, level: item.level, count: item.affixes.length, maxProcs: info.maxProcs, existing: rest };
   let next = rollAffixSet(rng, { ...opts, exclude: [old.id] });
   if (next.length < item.affixes.length) next = rollAffixSet(rng, opts);
   const added = next[rest.length];
@@ -75,7 +75,7 @@ export function forgeUpgradeRarity(item, wallet, rng) {
   if (!pay(wallet, cost)) return { ok: false, reason: 'cost', cost };
   item.rarity = RARITIES[rarityRank(item.rarity) + 1];
   const info = RARITY_INFO[item.rarity];
-  item.affixes = rollAffixSet(rng, { slot: item.slot, rarity: item.rarity, level: item.level, count: info.affixes, maxProcs: info.maxProcs, existing: item.affixes });
+  item.affixes = rollAffixSet(rng, { slot: item.slot, baseId: item.baseId, rarity: item.rarity, level: item.level, count: info.affixes, maxProcs: info.maxProcs, existing: item.affixes });
   refreshItem(item);
   return { ok: true, cost, rarity: item.rarity };
 }
@@ -132,7 +132,10 @@ export function hubPerks(stage) {
 export const WEAPON_UNLOCKS = {
   ember_glaive: { cost: {}, requires: {}, default: true },
   arc_pistol: { cost: {}, requires: {}, default: true },
+  ember_rifle: { cost: {}, requires: {}, default: true },
+  scatter_cannon: { cost: { shards: 45 }, requires: { hubStage: 1 } },
   riftbreaker_hammer: { cost: { shards: 60 }, requires: { hubStage: 1 } },
+  void_lance: { cost: { shards: 90 }, requires: { hubStage: 2 } },
   tide_chakram: { cost: { shards: 120 }, requires: { bossDefeated: 'kharon' } },
   void_scythe: { cost: { shards: 150 }, requires: { bossDefeated: 'ilyth' } },
 };

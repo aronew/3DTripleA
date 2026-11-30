@@ -55,7 +55,7 @@ describe('affix constraints', () => {
   it('affix count matches rarity', () => { for (const it of all) expect(it.affixes.length).toBe(RARITY_INFO[it.rarity].affixes); });
   it('affixes valid for slot, within tier range, min rarity respected', () => {
     for (const it of all) for (const a of it.affixes) {
-      expect(isValidAffix(a, it.slot)).toBe(true);
+      expect(isValidAffix(a, it.slot, it.baseId)).toBe(true);
       const d = getAffix(a.id); expect(RARITY_INFO[it.rarity].rank).toBeGreaterThanOrEqual(RARITY_INFO[d.minRarity || 'common'].rank);
     }
   });
@@ -69,7 +69,7 @@ describe('affix constraints', () => {
   it('only implemented & unlocked bases drop', () => {
     for (const it of all) { const b = getBase(it.baseId); expect(b.implemented).toBe(true); expect(['void_scythe', 'tide_chakram']).not.toContain(it.baseId); }
     const locked = []; const r2 = new RNG(3); for (let i = 0; i < 500; i++) locked.push(generateItem(r2, { slot: 'weapon' }));
-    expect(locked.every((i) => i.baseId === 'ember_glaive')).toBe(true);
+    expect(new Set(locked.map((i) => i.baseId))).toEqual(new Set(['ember_glaive', 'ember_rifle'])); // default melee + default gun
   });
   it('every affix has sane tables and play-changing procs exist', () => {
     for (const a of AFFIXES) { expect(a.tiers.length).toBeGreaterThan(0); for (const [lo, hi] of a.tiers) expect(lo).toBeLessThanOrEqual(hi); expect(a.slots.length).toBeGreaterThan(0); }
@@ -80,5 +80,38 @@ describe('affix constraints', () => {
     expect(itemLevelFor(1, 0)).toBe(1); expect(itemLevelFor(2, 0)).toBe(11); expect(itemLevelFor(3, 100)).toBe(30);
     expect(planetIndex('ilyth')).toBe(2); expect(planetIndex(3)).toBe(3); expect(planetIndex('Hollow Sun')).toBe(3);
     expect(tierForEntity({ kind: 'boss' })).toBe('boss'); expect(tierForEntity({ kind: 'enemy', tier: 'elite' })).toBe('elite');
+  });
+});
+
+describe('gun primaries (hybrid combat)', () => {
+  const GUN_AFFIXES = AFFIXES.filter((a) => a.baseTags).map((a) => a.id);
+  const unlocked = ['riftbreaker_hammer', 'scatter_cannon', 'void_lance'];
+  it('gun bases exist, are implemented weapons with A\'s archetypes', () => {
+    for (const [id, arch, el, dmg] of [['ember_rifle', 'rifle', 'ember', 10], ['scatter_cannon', 'scatter', 'physical', 7], ['void_lance', 'lance', 'void', 4]]) {
+      const b = getBase(id); expect(b).toMatchObject({ slot: 'weapon', archetype: arch, element: el, implemented: true }); expect(b.stats.damage).toBe(dmg); expect(b.tags).toContain('gun');
+    }
+  });
+  it('guns drop about as often as melee weapons once unlocked', () => {
+    const rng = new RNG('mix'); const c = {}; const N = 5000;
+    for (let i = 0; i < N; i++) { const b = generateItem(rng, { slot: 'weapon', unlocked }).baseId; c[b] = (c[b] || 0) + 1; }
+    const guns = (c.ember_rifle + c.scatter_cannon + c.void_lance) / N; expect(guns).toBeGreaterThan(0.5); expect(guns).toBeLessThan(0.7); // 3 of 5 bases
+    for (const k of ['ember_glaive', 'riftbreaker_hammer', 'ember_rifle', 'scatter_cannon', 'void_lance']) expect(Math.abs(c[k] / N - 0.2)).toBeLessThan(0.03);
+  });
+  it('gun affixes only roll on fitting gun bases', () => {
+    const rng = new RNG('gunaffix');
+    for (let i = 0; i < 4000; i++) {
+      const it = generateItem(rng, { slot: 'weapon', rarity: RARITIES[1 + (i % 4)], level: 1 + (i % 30), unlocked });
+      const tags = getBase(it.baseId).tags;
+      for (const a of it.affixes) {
+        const d = getAffix(a.id);
+        if (!tags.includes('gun')) expect(GUN_AFFIXES).not.toContain(a.id);
+        if (d.baseTags) expect(d.baseTags.some((t) => tags.includes(t))).toBe(true);
+      }
+      if (it.baseId === 'void_lance') expect(it.affixes.some((a) => ['mag_size', 'reload_speed', 'pellet_count'].includes(a.id))).toBe(false);
+      if (it.baseId === 'ember_rifle') expect(it.affixes.some((a) => ['beam_ramp', 'heat_capacity', 'pellet_count'].includes(a.id))).toBe(false);
+    }
+    expect(eligibleAffixes('weapon', 'rare', 'void_lance').map((a) => a.id)).toEqual(expect.arrayContaining(['beam_ramp', 'heat_capacity', 'vent_nova', 'fire_rate']));
+    expect(eligibleAffixes('weapon', 'rare', 'ember_glaive').some((a) => a.baseTags)).toBe(false);
+    expect(isValidAffix({ id: 'mag_size', tier: 0, value: 15 }, 'weapon', 'ember_glaive')).toBe(false);
   });
 });

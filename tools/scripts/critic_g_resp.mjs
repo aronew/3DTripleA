@@ -61,6 +61,6 @@ export default async function ({ page }) {
       W.dealHit(P, hit); const st = []; C.sim(40, () => st.push(P.state[0])); out.hurt = { states: st.join(''), hp: P.hp, hitstop: C.hs() }; g.enemies.toggleAI(true); }
     return out;
   });
-  fs.writeFileSync('captures/tmp/critic_g/resp.json', JSON.stringify(r, null, 1));
+  fs.writeFileSync((process.env.CG_OUT || 'captures/tmp/critic_g') + '/resp.json', JSON.stringify(r, null, 1));
   console.log(JSON.stringify(r).slice(0, 3000));
 }

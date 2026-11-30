@@ -86,3 +86,26 @@ describe('boons', () => {
     expect(P.resolveBoon({ id: 'kindled_edge', level: 1 }).procs[0]).toMatchObject({ trigger: 'light_hit', status: 'burn', stacks: 1 });
   });
 });
+
+describe('gun unlocks & forge', () => {
+  it('scatter cannon / void lance unlock via tree; rifle is default', () => {
+    const p = defaultProfile(); p.wallet.shards = 500;
+    expect(P.canUnlockWeapon(p, 'ember_rifle').reason).toBe('owned');
+    expect(P.canUnlockWeapon(p, 'scatter_cannon').ok).toBe(false);
+    p.hub.stage = 1; expect(P.unlockWeapon(p, 'scatter_cannon').ok).toBe(true);
+    expect(P.canUnlockWeapon(p, 'void_lance').ok).toBe(false);
+    p.hub.stage = 2; expect(P.unlockWeapon(p, 'void_lance').ok).toBe(true);
+  });
+  it('forge upgrade/reroll keeps gun affix gating', () => {
+    const w = { scrip: 1e6, shards: 1e6, ash: 1e6, alloy: 1e6, prism: 1e6 }; const rng = new RNG(11);
+    for (const baseId of ['ember_rifle', 'scatter_cannon', 'void_lance', 'ember_glaive']) {
+      const it = createItem({ baseId, rarity: 'common', level: 12 });
+      P.forgeUpgradeRarity(it, w, rng); P.forgeUpgradeRarity(it, w, rng); P.forgeUpgradeRarity(it, w, rng);
+      for (let i = 0; i < 30; i++) P.forgeReroll(it, i % 3, w, rng);
+      expect(it.affixes).toHaveLength(3);
+      for (const a of it.affixes) { const d = getAffix(a.id); if (d.baseTags) expect(d.baseTags.some((t) => (baseId === 'ember_glaive' ? [] : ['gun', 'mag', 'pellets', 'beam']).includes(t))).toBe(true); }
+      if (baseId === 'ember_glaive') expect(it.affixes.some((a) => getAffix(a.id).baseTags)).toBe(false);
+      expect(P.forgeLevelUp(it, w).ok).toBe(true);
+    }
+  });
+});

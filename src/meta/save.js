@@ -81,7 +81,7 @@ export function repairItem(it, repairs) {
   const rarity = RARITIES.includes(it.rarity) ? it.rarity : 'common';
   const level = Math.round(num(it.level, 1, 1, MAX_ITEM_LEVEL));
   const affixes = (Array.isArray(it.affixes) ? it.affixes : []).filter((a) => {
-    const ok = isValidAffix(a, base.slot); if (!ok) repairs.push(`removed bad affix ${a?.id} on ${it.id}`); return ok;
+    const ok = isValidAffix(a, base.slot, it.baseId); if (!ok) repairs.push(`removed bad affix ${a?.id} on ${it.id}`); return ok;
   });
   const groups = new Set(); const dedup = [];
   for (const a of affixes) { const g = getAffix(a.id).group; if (groups.has(g)) { repairs.push(`removed duplicate-group affix ${a.id}`); continue; } groups.add(g); dedup.push(a); }

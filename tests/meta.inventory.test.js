@@ -81,3 +81,21 @@ describe('comparison & salvage', () => {
     expect(inv.items).toHaveLength(1);
   });
 });
+
+describe('gun stats block', () => {
+  it('aggregates gun affixes into stats.gun and weapon block carries archetype', () => {
+    const rifle = createItem({ id: 'r', baseId: 'ember_rifle', rarity: 'mythic', affixes: [{ id: 'mag_size', tier: 0, value: 20 }, { id: 'reload_speed', tier: 0, value: 10 }, { id: 'pierce', tier: 0, value: 1 }] });
+    const s = computePlayerStats({}, { weapon: rifle });
+    expect(s.weapon).toMatchObject({ baseId: 'ember_rifle', archetype: 'rifle', element: 'ember', damage: rifle.stats.damage });
+    expect(s.gun).toMatchObject({ magSizeMult: 1.2, reloadSpeed: 1.1, extraPierce: 1, extraPellets: 0, beamRampMult: 1, heatCapacityMult: 1, perfectReloadDamagePct: 0 });
+    const lance = createItem({ id: 'l', baseId: 'void_lance', rarity: 'rare', affixes: [{ id: 'beam_ramp', tier: 0, value: 12 }, { id: 'vent_nova', tier: 0, value: 25 }] });
+    const s2 = computePlayerStats({}, { weapon: lance });
+    expect(s2.gun.beamRampMult).toBeCloseTo(1.12); expect(s2.procs[0]).toMatchObject({ trigger: 'overheat', effect: 'nova', damage: 25 });
+    expect(computePlayerStats({}, {}).gun.magSizeMult).toBe(1);
+  });
+  it('compare shows gun stat lines', () => {
+    const a = createItem({ id: 'a', baseId: 'scatter_cannon' });
+    const b = createItem({ id: 'b', baseId: 'scatter_cannon', rarity: 'refined', affixes: [{ id: 'pellet_count', tier: 0, value: 1 }] });
+    expect(compareItems(b, a).lines.find((l) => l.key === 'pellets').text).toBe('+1 Pellets');
+  });
+});

@@ -2,7 +2,7 @@
 import { installLib } from './critic_g_lib.mjs';
 export default async function ({ page }) {
   await installLib(page);
-  const O = 'captures/tmp/critic_g/';
+  const O = (process.env.CG_OUT || 'captures/tmp/critic_g') + '/';
   // occlusion: find spots with a solid wall 0.8–1.6 m to the south (toward camera)
   const spots = await page.evaluate(() => {
     const g = window.__game, D = g.dungeon, S = D.scene, col = S.world.collision, P = S.player; const res = [];

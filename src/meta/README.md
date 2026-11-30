@@ -21,8 +21,21 @@ Pure, deterministic logic (no rendering). Randomness only via `RNG` (`src/core/r
   level (1..30), name, element:'physical'|'ember'|'arc'|'void', stats:{…intrinsic, scaled}, affixes:[{id, tier, value}],
   rerolls, upgrades, power }
 ```
-Weapon bases: `ember_glaive` (start), `riftbreaker_hammer` (unlock), `arc_pistol` (sidearm, start), placeholders
-`void_scythe`, `tide_chakram` (`implemented:false` → never drop, can't be equipped). Rare+ weapons/sidearms have a 25%
+Weapon bases (combat is **hybrid** — gun primaries have equal depth to melee and share the `weapon` slot):
+
+| baseId | archetype | element | dmg | spd | crit | poise | unlock | base tags |
+|---|---|---|---|---|---|---|---|---|
+| `ember_glaive` | glaive | ember | 14 | 1.0 | 5% | 1.0 | default (starter) | ember light |
+| `riftbreaker_hammer` | hammer | physical | 26 | 0.72 | 3% | 1.8 | 60 shards, hub ≥1 | heavy |
+| `ember_rifle` | rifle | ember | 10 | 1.0 | 6% | 0.6 | default (drops from run 1) | ember ranged gun mag |
+| `scatter_cannon` | scatter | physical | 7 (per pellet) | 1.0 | 3% | 1.3 | 45 shards, hub ≥1 | heavy ranged gun mag pellets |
+| `void_lance` | lance | void | 4 (per beam tick) | 1.0 | 4% | 0.5 | 90 shards, hub ≥2 | void ranged gun beam |
+| `arc_pistol` (sidearm) | pistol | arc | 6 | 1.0 | 4% | 0.3 | default (starter) | arc ranged |
+
+Gun damage values equal A's authored per-shot baselines (`META_BASE` in `src/game/player/stats.js`), so
+`weapon.damage / base damage` is the gun's damage scale. Bases are drawn uniformly within the weapon slot, so with everything
+unlocked guns are 3/5 of weapon drops (tested). The starter kit stays glaive + arc pistol; the Ember Rifle can drop or be
+bought from the first run. Placeholders `void_scythe`, `tide_chakram` (`implemented:false`) never drop and can't be equipped. Rare+ weapons/sidearms have a 25%
 chance to be **attuned** to another element (name suffix "of Arc" etc.) — `stats.weapon.element` reflects it.
 
 | Rarity | Affixes | Max procs | Stat mult | Colour |
@@ -40,8 +53,24 @@ Item level scaling: intrinsic `damage/maxHp/armor` × `(1 + 0.07·(level−1)) �
 ## Affixes
 `kind:'stat'` → adds `value × (scale ?? 1)` to a canonical stat key. `kind:'proc'` → a behaviour object (below).
 Tier index grows with item level (`floor((level−1)/8)`, +1 for mythic/relic), rolls skew to the highest allowed tier.
-Constraints: allowed slots, `minRarity`, one affix per `group`, proc count ≤ rarity `maxProcs`, relic rarity always has a
+Affixes with `baseTags` only roll on bases carrying one of those tags (gun affixes). Constraints: allowed slots, `minRarity`, one affix per `group`, proc count ≤ rarity `maxProcs`, relic rarity always has a
 `signature` proc. Synergy tags: `ember arc void heavy dash ranged light` (aggregated into `stats.tags`).
+
+**Gun affixes** (weapon slot only, gated by base tag):
+
+| id | text | stat key | gate |
+|---|---|---|---|
+| `fire_rate` | +4–15% fire rate | `attackSpeedPct` (→ existing `attackSpeed`, same group as attack speed) | gun |
+| `mag_size` | +15–45% magazine size | `magSizePct` → `gun.magSizeMult` | mag |
+| `reload_speed` | +8–26% reload speed | `reloadSpeedPct` → `gun.reloadSpeed` | mag |
+| `perfect_reload` | perfect reload/vent bonus +8–30% damage | `perfectReloadPct` → `gun.perfectReloadDamagePct` | gun |
+| `pierce` | shots pierce +1–2 | `pierce` → `gun.extraPierce` | mag (refined+) |
+| `pellet_count` | +1–3 pellets per shell | `pellets` → `gun.extraPellets` | pellets |
+| `beam_ramp` | beam ramp-up damage +10–35% | `beamRampPct` → `gun.beamRampMult` | beam |
+| `heat_capacity` | +10–35% heat capacity | `heatCapacityPct` → `gun.heatCapacityMult` | beam |
+| `reload_ignite` (proc) | perfect reload: next magazine applies N Burn per hit | trigger `perfect_reload`, effect `empower_status` | mag |
+| `last_round` (proc) | last round of a magazine +60–150% damage, staggers | trigger `last_round`, effect `empower_shot` | mag (rare+) |
+| `vent_nova` (proc) | overheat/vent releases a Void nova (Corrodes) | trigger `overheat`, effect `nova` | beam |
 
 ## `computePlayerStats(baseStats, equipped, boons)` — mapping for the player controller (A)
 `ctx.meta.playerStats(baseStats?)` calls it with equipped items + hunter-level bonus + hub perks + run boons.
@@ -66,6 +95,7 @@ Re-pull on `meta:changed`.
 | `flaskCharges`, `flaskHeal` | flask charges; heal fraction of maxHp per flask (base 0.35) |
 | `lifeOnKill` | HP healed per kill |
 | `luck`, `scripFindPct` | consumed by meta itself |
+| `gun` | **new for A** — `{magSizeMult, reloadSpeed, perfectReloadDamagePct, extraPierce, extraPellets, beamRampMult, heatCapacityMult}`; identity values (1/0) when no gun affixes. Suggested use: `ammo.size × magSizeMult` (round, ≥1); `reloadFrames / reloadSpeed` (scale the perfect window with it); `perfectBonus.damagePct + perfectReloadDamagePct`; `shot.pierce + extraPierce` (non-rail); `shot.pellets + extraPellets` on pellet shots; `ramp.mult' = 1 + (ramp.mult − 1) × beamRampMult`; `heat.max × heatCapacityMult`. |
 | `weapon` / `sidearm` | `{itemId, baseId, archetype, element, level, rarity, damage, attackSpeed, critChance, poiseDamage, range}` (sidearm.critChance is its final crit) |
 | `procs[]` | `{id, trigger, effect, param, [param]:value, status?, element?, radius?, duration?, cooldown?, condition?, text, source}` |
 | `tags` | count of synergy tags across gear + boons |
@@ -73,10 +103,12 @@ Re-pull on `meta:changed`.
 Suggested hit damage: `weapon.damage × damageMult × elementBonuses[el] × Π vsStatus[s] × (crit ? critDamage : 1)` (× `rangedDamageMult` for sidearm).
 
 **Proc triggers** A should emit/handle: `light_hit`, `light_finisher`, `heavy_hit`, `heavy_release_full`, `dash`, `dash_end`,
-`perfect_dash`, `kill`, `crit`, `status_apply`, `burn_tick`, `ranged_shot`, `ranged_hit`, `flask`, `low_hp`.
+`perfect_dash`, `kill`, `crit`, `status_apply`, `burn_tick`, `ranged_shot`, `ranged_hit`, `flask`, `low_hp`,
+gun triggers `perfect_reload` (A already emits `reload:perfect`), `last_round`, `overheat` (A emits `gun:overheat`; also fire on vent).
 **Effects:** `apply_status{status, stacks|chancePct}`, `spawn_mine`, `spread_status{targets, radius}`, `chain_extra{extraTargets}`,
 `buff{attackSpeedPct|damagePct, duration}`, `shockwave`, `explode`, `nova`, `implode`, `pull{radius}`, `trail`, `ward{reductionPct}`,
-`shield{shield}`, `refund_dash{chancePct}`, `empower_next{damagePct}`, `extra_stacks{stacks}`.
+`shield{shield}`, `refund_dash{chancePct}`, `empower_next{damagePct}`, `extra_stacks{stacks}`, `empower_status{status, stacks}` (applies to
+every hit of the next magazine), `empower_shot{damagePct, poiseDamagePct}`.
 **Conditions:** `target_burning`, `target_corroded`, `status_shock`, `status_shock_on_corroded`. Same proc id from two sources merges (values add).
 
 ## `ctx.meta` API (class `Meta`)
@@ -141,7 +173,7 @@ Reroll `scrip 40·(1+0.5·n)·rm, alloy 1+n`. Rarity: →refined 15 shards+10 as
 **Hub — The Last Ember**: 0 Cold Hull (Astrolabe, Quartermaster/Mox, Reliquary keep 1) → 1 First Spark 25 shards, 1 run (Forge/Ysolde)
 → 2 Warm Corridors 60, 3 runs (Archive/Pell, +1 shop slot) → 3 Reliquary Choir 120, Anvil Sovereign (keep 2, +1 flask)
 → 4 Hearthline 200, Choir Leviathan (starting boon, +2 shop slots) → 5 Heart Rekindled 350, Eclipsed Archivist (+10% shards).
-**Weapon unlocks**: Riftbreaker Hammer 60 shards (hub ≥1); Tide Chakram 120 (boss 1), Void Scythe 150 (boss 2) — "coming soon" until A implements.
+**Weapon unlocks**: Ember Rifle default; Scatter Cannon 45 shards (hub ≥1); Riftbreaker Hammer 60 shards (hub ≥1); Void Lance 90 shards (hub ≥2); Tide Chakram 120 (boss 1), Void Scythe 150 (boss 2) — "coming soon" until A implements.
 
 **Pacing targets** (`economy.PACING`, verified by `tests/meta.economy.test.js` over 10 seeds): run 1 (12 rooms, 25 fodder,
 30 standard, 3 elites, 2 chests) → 20–60 shards, 180–400 Scrip, hunter level 2–4; stage-1 rekindle + first weapon level-up

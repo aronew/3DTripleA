@@ -3,7 +3,7 @@
 import { installLib } from './critic_g_lib.mjs';
 export default async function ({ page }) {
   await installLib(page);
-  const seq = process.env.SEQ || 'glaive'; const out = `captures/tmp/critic_g/seq_${seq}`;
+  const seq = process.env.SEQ || 'glaive'; const out = `${process.env.CG_OUT || 'captures/tmp/critic_g'}/seq_${seq}`;
   const ev = (fn, a) => page.evaluate(fn, a);
   const shot = async (i) => page.screenshot({ path: `${out}_${String(i).padStart(4, '0')}.png` });
   await ev((seq) => {

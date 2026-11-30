@@ -41,6 +41,6 @@ export default async function ({ page, args }) {
     return { clearF, diedAt: st.diedAt ?? null, hpEnd: P.hp, mode, comp, secs, hitsOnPlayer: st.hits.length, hitsPerSec: +(st.hits.length / secs).toFixed(2), byAttack: st.byAttack, starts: st.starts, offscreenStarts: st.offscreenStarts, offscreenHits: st.offscreenHits, projSpawnOff: st.projSpawnOff, maxConcurrentThreats: st.maxActiveThreats, threatHist: st.threatHist, stackedHitsWithin0_5s: st.stackedHits, stuck: st.stuck, inWallSamples: st.inWall, tokensPeak: g.enemies.tokens().peak, alive: alive.length, killed: sys.stats.killed,
       final: alive.map((e) => ({ id: e.id, st: e.state, d: +Math.sqrt(e.dist2(P)).toFixed(1) })) };
   }, { mode, comp, secs });
-  fs.writeFileSync(`captures/tmp/critic_g/crowd_${mode}_${process.env.TAG || 'lab'}.json`, JSON.stringify(r, null, 1));
+  fs.writeFileSync(`${process.env.CG_OUT || 'captures/tmp/critic_g'}/crowd_${mode}_${process.env.TAG || 'lab'}.json`, JSON.stringify(r, null, 1));
   console.log(JSON.stringify(r));
 }
