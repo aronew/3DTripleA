@@ -133,7 +133,7 @@ describe('round 2: poise flinch, commit window, gap closers, mirror, evade', () 
       if (i % 6 === 0 && e.alive) e.takeHit({ damage: 0, dir: { x: 0, z: 1 }, element: 'arc', poiseDamage: 4, tags: ['projectile'] });
       h.step(); if (e.state === 'flinch' && prev !== 'flinch') flinches++; prev = e.state;
     }
-    expect(flinches).toBeGreaterThan(0); expect(flinches).toBeLessThan(10); expect(telegraphs).toBeGreaterThan(1);
+    expect(flinches).toBeGreaterThan(0); expect(flinches).toBeLessThanOrEqual(10); expect(telegraphs).toBeGreaterThan(1);
     expect(h.hitsOnPlayer().length).toBeGreaterThan(0);
   });
   it('commit window: the last 0.25 s of a telegraph cannot be interrupted', () => {

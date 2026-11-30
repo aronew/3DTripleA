@@ -10,7 +10,7 @@ function fight(seed) {
   const h = createHarness({ map: openArena(34, 34), seed, playerHp: 1e6 });
   const b = h.sys.spawnBoss('anvil_sovereign', 0, -7, { arena: { x: 0, z: 0, r: 13 } });
   const P = h.player; let seenAt = new Map(), dash = 0, charges = 2, recharge = 0, iframe = 0, taken = 0, atkCd = 0;
-  h.events.on('hit', (p) => { if (p.target === P && !(p.hit.tags || []).includes('dot')) taken += p.result?.damage || 0; });
+  const by = {}; h.events.on('hit', (p) => { if (p.target === P && !(p.hit.tags || []).includes('dot')) { taken += p.result?.damage || 0; const k = (p.attacker?.type || '?') + ':' + (p.hit.tags?.[2] || ''); by[k] = (by[k] || 0) + (p.result?.damage || 0); } });
   const LAT = 0.28, SPEED = 6, DPS = 32;
   for (let f = 0; f < 60 * 240 && b.alive; f++) {
     const t = h.sys.time; let threat = null, left = 9;
@@ -38,14 +38,14 @@ function fight(seed) {
     P.vel.set(vx, 0, vz); h.step();
     for (const e of h.sys.list) if (e !== b && e.alive && Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) < 2.5 && f % 30 === 0) e.takeHit({ attacker: P, damage: 30, element: 'physical', poiseDamage: 10, dir: { x: 1, z: 0 }, tags: ['light'] });
   }
-  return { taken, time: h.sys.time, alive: b.alive, phase: b.phase };
+  return { taken, by, time: h.sys.time, alive: b.alive, phase: b.phase };
 }
 
 describe('boss tuning proxy (latency bot)', () => {
   it('a competent-proxy player takes meaningful but survivable boss damage', () => {
     const rs = [1, 2, 3].map(fight); const PLAYER_HP = 120;
     const pct = rs.map((r) => Math.round((r.taken / PLAYER_HP) * 100));
-    console.log('boss proxy: damage % of 120 HP per clear', pct, 'clear time s', rs.map((r) => Math.round(r.time)));
+    console.log('boss proxy: damage % of 120 HP per clear', pct, 'clear time s', rs.map((r) => Math.round(r.time)), JSON.stringify(rs[0].by));
     for (const r of rs) expect(r.alive).toBe(false);
     const avg = pct.reduce((a, b) => a + b, 0) / pct.length;
     expect(avg).toBeGreaterThanOrEqual(25); expect(avg).toBeLessThanOrEqual(80);
